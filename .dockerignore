@@ -1,0 +1,26 @@
+# Dependências e compilação
+node_modules
+dist
+coverage
+*.tsbuildinfo
+
+# Git e IDEs
+.git
+.github
+.vscode
+.idea
+
+# Variáveis de ambiente e segredos
+.env
+.env.*
+
+# Logs
+*.log
+npm-debug.log*
+
+# Testes
+test
+tests
+
+# Scripts administrativos locais
+scripts/

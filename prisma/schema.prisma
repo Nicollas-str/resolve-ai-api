@@ -1,0 +1,181 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// =====================================
+// ENUMS
+// =====================================
+
+// Perfis de acesso
+enum UserRole {
+  SOLICITANTE
+  GESTOR
+}
+
+// Status das ocorrências
+enum OccurrenceStatus {
+  analise_pendente
+  em_analise
+  em_atendimento
+  concluido
+  cancelado
+}
+
+// Prioridades
+enum Priority {
+  baixa
+  media
+  alta
+  critica
+}
+
+// Eventos do histórico
+enum HistoryEventType {
+  occurrence_created
+  status_changed
+  priority_changed
+  assignee_assigned
+  assignee_changed
+  solution_updated
+  comment_added
+  evaluated
+}
+
+// =====================================
+// USER
+// =====================================
+
+model User {
+  id           Int      @id @default(autoincrement())
+  name         String   @db.VarChar(100)
+  email        String   @unique @db.Text
+  passwordHash String   @db.VarChar(255)
+  role         UserRole @default(SOLICITANTE)
+  createdAt    DateTime @default(now()) @db.Timestamptz(3)
+
+  // Ocorrências criadas pelo usuário
+  createdOccurrences Occurrence[] @relation("OccurrenceCreator")
+
+  // Ocorrências pelas quais é responsável
+  assignedOccurrences Occurrence[] @relation("OccurrenceResponsible")
+
+  // Eventos escritos pelo usuário
+  authoredEvents HistoryEvent[] @relation("HistoryAuthor")
+
+  // Eventos nos quais era o responsável anterior
+  previousResponsibleEvents HistoryEvent[] @relation("HistoryPreviousResponsible")
+
+  // Eventos nos quais passou a ser o novo responsável
+  newResponsibleEvents HistoryEvent[] @relation("HistoryNewResponsible")
+
+  authSessions AuthSession[]
+}
+
+// =====================================
+// Auth Session
+// =====================================
+
+model AuthSession {
+  id        String    @id @db.Uuid
+  userId    Int
+  expiresAt DateTime  @db.Timestamptz(3)
+  revokedAt DateTime? @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([userId, expiresAt])
+}
+
+// =====================================
+// OCCURRENCE
+// =====================================
+
+model Occurrence {
+  id           Int     @id @default(autoincrement())
+  title        String  @db.VarChar(200)
+  description  String  @db.Text
+  category     String  @db.Text
+  location     String  @db.VarChar(200)
+  photoDataUrl String? @db.Text
+
+  priority Priority?
+  status   OccurrenceStatus @default(analise_pendente)
+
+  createdById   Int
+  responsableId Int?
+
+  solutionApplied String? @db.VarChar(5000)
+
+  evaluated         Boolean @default(false)
+  rating            Int?    @db.SmallInt
+  evaluationComment String? @db.VarChar(1000)
+
+  version    Int       @default(1)
+  finishedAt DateTime? @db.Timestamptz(3)
+  createdAt  DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt  DateTime  @default(now()) @updatedAt @db.Timestamptz(3)
+
+  // Relacionamentos com usuários
+  createdBy User @relation("OccurrenceCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  responsable User? @relation("OccurrenceResponsible", fields: [responsableId], references: [id], onDelete: Restrict)
+
+  // Histórico da ocorrência
+  history HistoryEvent[]
+
+  // Índices para consultas e filtros
+  @@index([createdById, createdAt])
+  @@index([status, createdAt])
+  @@index([status, finishedAt])
+  @@index([responsableId])
+  @@index([category, status])
+  @@index([priority])
+}
+
+// =====================================
+// HISTORY EVENT
+// =====================================
+
+model HistoryEvent {
+  id           Int @id @default(autoincrement())
+  occurrenceId Int
+  authorId     Int
+
+  type      HistoryEventType
+  timestamp DateTime         @default(now()) @db.Timestamptz(3)
+
+  // Snapshot do autor no momento do evento
+  authorNameSnapshot String   @db.VarChar(100)
+  authorRoleSnapshot UserRole
+
+  description String @db.Text
+  metadata    Json   @db.JsonB
+
+  // Referências aos responsáveis envolvidos
+  previousResponsibleId Int?
+  newResponsibleId      Int?
+
+  // Snapshot dos nomes dos responsáveis
+  previousResponsibleNameSnapshot String? @db.VarChar(100)
+  newResponsibleNameSnapshot      String? @db.VarChar(100)
+
+  // Relacionamento com a ocorrência
+  occurrence Occurrence @relation(fields: [occurrenceId], references: [id], onDelete: Restrict)
+
+  // Autor do evento
+  author User @relation("HistoryAuthor", fields: [authorId], references: [id], onDelete: Restrict)
+
+  // Responsável anterior
+  previousResponsible User? @relation("HistoryPreviousResponsible", fields: [previousResponsibleId], references: [id], onDelete: Restrict)
+
+  // Novo responsável
+  newResponsible User? @relation("HistoryNewResponsible", fields: [newResponsibleId], references: [id], onDelete: Restrict)
+
+  @@index([occurrenceId, timestamp, id])
+  @@index([authorId])
+}
