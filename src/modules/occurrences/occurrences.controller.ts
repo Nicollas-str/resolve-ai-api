@@ -20,6 +20,7 @@ import { CreateOccurrenceDto } from './dto/create-occurrence.dto.js';
 import { ListOccurrencesQueryDto } from './dto/list-occurrences-query.dto.js';
 import { OccurrencesService } from './occurrences.service.js';
 import { AssumeOccurrenceDto } from './dto/assume-occurrence.dto.js';
+import { CancelOccurrenceDto } from './dto/cancel-occurrence.dto.js';
 
 @Controller('occurrences')
 @UseGuards(JwtAuthGuard)
@@ -68,5 +69,16 @@ export class OccurrencesController {
     @Req() request: RequestWithUser,
   ) {
     return this.occurrencesService.assume(id, dto, request.user);
+  }
+
+  @Post(':id/cancellation')
+  @UseGuards(RolesGuard)
+  @Roles('GESTOR')
+  cancelDuringTriage(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: CancelOccurrenceDto,
+    @Req() request: RequestWithUser,
+  ) {
+    return this.occurrencesService.cancelDuringTriage(id, dto, request.user);
   }
 }

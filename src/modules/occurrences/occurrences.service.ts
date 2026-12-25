@@ -25,6 +25,7 @@ import {
   CATEGORY_LABELS,
   FINAL_STATUSES,
 } from './constants/occurrences.constants.js';
+import { CancelOccurrenceDto } from './dto/cancel-occurrence.dto.js';
 
 @Injectable()
 export class OccurrencesService {
@@ -341,6 +342,9 @@ export class OccurrencesService {
           priority: dto.priority,
           status: OccurrenceStatus.em_analise,
           responsableId: user.id,
+          version: {
+            increment: 1,
+          },
         },
       });
 
@@ -413,6 +417,86 @@ export class OccurrencesService {
       return {
         ...updatedOccurrence,
         history: events.map((event) => this.serializeHistoryEvent(event)),
+      };
+    });
+  }
+
+  async cancelDuringTriage(
+    id: number,
+    dto: CancelOccurrenceDto,
+    user: AuthenticatedUser,
+  ) {
+    this.validateId(id);
+
+    if (user.role !== 'GESTOR') {
+      throw new ForbiddenException(
+        'Somente gestores podem cancelar ocorrências.',
+      );
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      const occurrence = await tx.occurrence.findUnique({
+        where: { id },
+      });
+
+      if (!occurrence) {
+        throw new NotFoundException('Ocorrência não encontrada.');
+      }
+
+      if (
+        occurrence.status !== OccurrenceStatus.analise_pendente ||
+        occurrence.responsableId !== null
+      ) {
+        throw new ConflictException(
+          'Somente ocorrências pendentes e sem responsável podem ser canceladas durante a triagem.',
+        );
+      }
+
+      const result = await tx.occurrence.updateMany({
+        where: {
+          id,
+          status: OccurrenceStatus.analise_pendente,
+          responsableId: null,
+          version: occurrence.version,
+        },
+        data: {
+          status: OccurrenceStatus.cancelado,
+          finishedAt: new Date(),
+          version: {
+            increment: 1,
+          },
+        },
+      });
+
+      if (result.count !== 1) {
+        throw new ConflictException(
+          'A ocorrência foi modificada por outra operação. Consulte os dados atualizados.',
+        );
+      }
+
+      const updatedOccurrence = await tx.occurrence.findUniqueOrThrow({
+        where: { id },
+      });
+
+      const event = await tx.historyEvent.create({
+        data: {
+          occurrenceId: id,
+          authorId: user.id,
+          type: HistoryEventType.status_changed,
+          authorNameSnapshot: user.name,
+          authorRoleSnapshot: user.role,
+          description: 'Ocorrência cancelada durante a triagem',
+          metadata: {
+            previousStatus: OccurrenceStatus.analise_pendente,
+            newStatus: OccurrenceStatus.cancelado,
+            reason: dto.cancellationReason,
+          },
+        },
+      });
+
+      return {
+        ...updatedOccurrence,
+        history: [this.serializeHistoryEvent(event)],
       };
     });
   }
