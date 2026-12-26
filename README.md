@@ -4,7 +4,7 @@ API REST do **Resolve Aí**, uma plataforma para registrar, acompanhar e gerenci
 
 O projeto é responsável pelo backend da solução: autenticação, autorização, persistência, regras de negócio, histórico e disponibilização dos dados para as aplicações Web e Mobile.
 
-> **Estado desta documentação:** descreve o que foi implementado ou observado no projeto até 21/12/2026. Recursos planejados ou ainda não validados estão identificados como pendentes. Os caminhos de API usam o prefixo global `/api/v1`.
+> **Atualização:** 25/12/2026. Esta documentação reúne os fluxos já implementados e os endpoints administrativos adicionados durante o desenvolvimento. As seções de cancelamento e atendimento refletem as alterações compartilhadas após a geração do ZIP enviado; a validação manual completa desses dois fluxos ainda deve ser concluída. Os caminhos de API usam o prefixo global `/api/v1`.
 
 ## Índice
 
@@ -35,9 +35,10 @@ Fluxo resumido:
 
 1. Um **SOLICITANTE** registra uma ocorrência, informando título, descrição, categoria e localização, podendo anexar uma imagem.
 2. A ocorrência é criada com status `analise_pendente`, sem prioridade e sem responsável.
-3. Um **GESTOR** deverá analisar a solicitação, definir prioridade e assumir ou organizar o atendimento.
-4. As alterações de atendimento serão registradas no histórico.
-5. Após a conclusão ou o cancelamento, o solicitante poderá avaliar a ocorrência, conforme as regras do domínio.
+3. Um **GESTOR** consulta a fila de triagem, define a prioridade e assume a ocorrência.
+4. O gestor responsável inicia e atualiza o atendimento, podendo transferir a responsabilidade, registrar a solução ou cancelar conforme as transições permitidas.
+5. As alterações relevantes são registradas no histórico. Durante a triagem, qualquer gestor pode cancelar uma ocorrência pendente e sem responsável, informando o motivo.
+6. Após a conclusão ou o cancelamento, o solicitante poderá avaliar a ocorrência, conforme as regras do domínio.
 
 ## Tecnologias
 
@@ -136,7 +137,9 @@ Representa a solicitação. Entre os campos principais estão:
 - `responsableId`: gestor responsável, quando atribuído;
 - `solutionApplied`: solução registrada pelo gestor;
 - `evaluated`, `rating` e `evaluationComment`;
-- `createdAt`.
+- `version`: número incrementado em alterações para controle otimista de concorrência;
+- `finishedAt`: data de conclusão ou cancelamento;
+- `createdAt` e `updatedAt`.
 
 ### HistoryEvent
 
@@ -192,7 +195,7 @@ Authorization: Bearer <accessToken>
 
 O endpoint de cadastro retorna uma sessão junto com os dados públicos do usuário. O endpoint de login também retorna `accessToken`, `tokenType`, `expiresIn` e `user`. A resposta não deve expor `passwordHash`.
 
-> A implementação do logout com revogação por `AuthSession` foi desenvolvida no projeto; execute/repita o teste de logout e reutilização do token após cada alteração no fluxo de autenticação.
+> O logout revoga a sessão atual por meio de `AuthSession`; o token revogado deixa de ser aceito nas rotas protegidas.
 
 ## Endpoints implementados
 
@@ -204,18 +207,24 @@ http://localhost:3000/api/v1
 
 Todas as rotas de ocorrências abaixo exigem autenticação Bearer.
 
-| Método   | Endpoint                   | Acesso                                   | Finalidade                                                                         |
-| -------- | -------------------------- | ---------------------------------------- | ---------------------------------------------------------------------------------- |
-| `POST`   | `/users`                   | Público                                  | Cadastrar usuário como `SOLICITANTE` e iniciar sessão.                             |
-| `POST`   | `/auth/sessions`           | Público                                  | Autenticar e emitir JWT.                                                           |
-| `GET`    | `/auth/me`                 | Autenticado                              | Consultar o próprio perfil.                                                        |
-| `DELETE` | `/auth/sessions/current`   | Autenticado                              | Revogar a sessão atual; implementação no código, teste de revogação a confirmar.   |
-| `POST`   | `/occurrences`             | `SOLICITANTE`                            | Criar ocorrência e evento inicial de histórico; criação já exercitada manualmente. |
-| `GET`    | `/occurrences`             | `SOLICITANTE`                            | Listar somente as próprias ocorrências; teste manual pendente.                     |
-| `GET`    | `/occurrences/:id`         | Autorizado por propriedade/perfil/estado | Consultar detalhes de uma ocorrência; teste manual pendente.                       |
-| `GET`    | `/occurrences/:id/history` | Mesma autorização dos detalhes           | Consultar o histórico em ordem cronológica; teste manual pendente.                 |
+| Método   | Endpoint                        | Acesso                             | Finalidade                                                            |
+| -------- | ------------------------------- | ---------------------------------- | --------------------------------------------------------------------- |
+| `POST`   | `/users`                        | Público                            | Cadastrar usuário como `SOLICITANTE` e iniciar sessão.                |
+| `POST`   | `/auth/sessions`                | Público                            | Autenticar e emitir JWT.                                              |
+| `GET`    | `/auth/me`                      | Autenticado                        | Consultar o próprio perfil.                                           |
+| `DELETE` | `/auth/sessions/current`        | Autenticado                        | Revogar a sessão atual.                                               |
+| `POST`   | `/occurrences`                  | `SOLICITANTE`                      | Criar ocorrência e evento inicial de histórico.                       |
+| `GET`    | `/occurrences`                  | `SOLICITANTE`                      | Listar somente as próprias ocorrências.                               |
+| `GET`    | `/occurrences/:id`              | Conforme propriedade/perfil/estado | Consultar detalhes de uma ocorrência.                                 |
+| `GET`    | `/occurrences/:id/history`      | Mesma autorização dos detalhes     | Consultar histórico em ordem cronológica.                             |
+| `POST`   | `/occurrences/:id/assumption`   | `GESTOR`                           | Assumir ocorrência, definir prioridade e responsável.                 |
+| `POST`   | `/occurrences/:id/cancellation` | `GESTOR`                           | Cancelar durante a triagem uma ocorrência pendente e sem responsável. |
+| `PATCH`  | `/occurrences/:id/attendance`   | `GESTOR` responsável atual         | Atualizar atendimento, prioridade, status, solução ou responsável.    |
+| `GET`    | `/admin/occurrences/review`     | `GESTOR`                           | Consultar a fila de ocorrências pendentes sem responsável.            |
+| `GET`    | `/admin/occurrences/mine`       | `GESTOR`                           | Consultar os atendimentos ativos atribuídos ao gestor autenticado.    |
+| `GET`    | `/admin/assignable-users`       | `GESTOR`                           | Consultar gestores disponíveis para atribuição.                       |
 
-`GET /users` não faz parte da API pública atual. O perfil do usuário autenticado é obtido por `GET /auth/me`.
+`GET /users` não faz parte da API pública atual. O perfil do usuário autenticado é obtido por `GET /auth/me`. As rotas administrativas ficam sob `/admin`; operações que alteram uma ocorrência específica, como assunção, cancelamento e atendimento, permanecem sob `/occurrences` e são protegidas por Guards e regras de autorização.
 
 ### Cadastro de usuário
 
@@ -326,6 +335,196 @@ A criação da ocorrência e do evento inicial `occurrence_created` acontece na 
 
 A resposta inclui os campos da ocorrência e o evento inicial em `history`. O evento contém `authorSnapshot` com nome e perfil do autor no momento da criação, além de `metadata.initialStatus`.
 
+## Assumir uma ocorrência
+
+`POST /api/v1/occurrences/:id/assumption`
+
+Requer token de um usuário `GESTOR`.
+
+Exemplo:
+
+```json
+{
+  "priority": "alta"
+}
+```
+
+Regras:
+
+- a ocorrência precisa estar em `analise_pendente` e sem responsável;
+- o gestor autenticado passa a ser o responsável; o cliente não envia o ID do responsável;
+- a prioridade informada é definida e o status muda para `em_analise`;
+- a operação atualiza a ocorrência e grava os eventos `priority_changed`, `assignee_assigned` e `status_changed` na mesma transação;
+- a atualização condicional no banco evita que dois gestores assumam a mesma ocorrência simultaneamente.
+
+A tentativa de assumir uma ocorrência que já foi assumida ou não está mais disponível deve resultar em `409 Conflict`.
+
+## Cancelar durante a triagem
+
+`POST /api/v1/occurrences/:id/cancellation`
+
+Requer token de um usuário `GESTOR`. **Qualquer gestor pode executar esta operação**, pois a ocorrência ainda não tem responsável atribuído.
+
+Exemplo:
+
+```json
+{
+  "cancellationReason": "Solicitação duplicada."
+}
+```
+
+Regras:
+
+- somente uma ocorrência em `analise_pendente` e com `responsableId: null` pode ser cancelada por esta rota;
+- `cancellationReason` é obrigatório, deve conter texto após o `trim` e aceita até 500 caracteres;
+- a operação altera o status para `cancelado`, preenche `finishedAt` e incrementa `version`;
+- não define responsável, prioridade ou solução;
+- registra um evento `status_changed` com `previousStatus`, `newStatus` e `reason` nos metadados;
+- a atualização da ocorrência e a gravação do histórico devem ocorrer na mesma transação.
+
+Respostas esperadas:
+
+- `201 Created`: cancelamento realizado (comportamento padrão de um método `POST` NestJS, caso o controller não sobrescreva o código com `@HttpCode`);
+- `400 Bad Request`: motivo ausente, vazio ou inválido;
+- `403 Forbidden`: perfil diferente de `GESTOR`;
+- `404 Not Found`: ocorrência inexistente;
+- `409 Conflict`: ocorrência já assumida, finalizada ou fora do estado permitido.
+
+## Atualizar um atendimento
+
+`PATCH /api/v1/occurrences/:id/attendance`
+
+Requer token do **GESTOR que atualmente está atribuído à ocorrência**. Um outro gestor recebe `403 Forbidden`; conhecer o ID da ocorrência não concede permissão para alterar o atendimento.
+
+Exemplo — iniciar o atendimento:
+
+```json
+{
+  "version": 2,
+  "status": "em_atendimento"
+}
+```
+
+Exemplo — atualizar prioridade e solução (após iniciar o atendimento na versão 2):
+
+```json
+{
+  "version": 3,
+  "priority": "critica",
+  "solutionApplied": "Reparo da tubulação iniciado."
+}
+```
+
+Exemplo — transferir para outro gestor (após a atualização anterior, agora na versão 4):
+
+```json
+{
+  "version": 4,
+  "responsable": 3
+}
+```
+
+Exemplo — concluir (após a transferência, agora na versão 5):
+
+```json
+{
+  "version": 5,
+  "status": "concluido",
+  "solutionApplied": "Vazamento corrigido e área liberada."
+}
+```
+
+Exemplo alternativo — cancelar durante o atendimento. Use a versão atual da ocorrência; este exemplo representa um fluxo alternativo à conclusão:
+
+```json
+{
+  "version": 3,
+  "status": "cancelado",
+  "cancellationReason": "Não foi possível executar o serviço por impedimento técnico."
+}
+```
+
+Campos aceitos:
+
+| Campo                | Obrigatório | Regra                                                                       |
+| -------------------- | ----------- | --------------------------------------------------------------------------- |
+| `version`            | Sim         | Versão conhecida pelo cliente; deve ser a versão atual da ocorrência.       |
+| `responsable`        | Não         | ID de outro usuário existente com perfil `GESTOR`; realiza a transferência. |
+| `priority`           | Não         | Uma das prioridades: `baixa`, `media`, `alta` ou `critica`.                 |
+| `status`             | Não         | Somente transições permitidas pelo fluxo.                                   |
+| `solutionApplied`    | Não         | Texto de até 5.000 caracteres.                                              |
+| `cancellationReason` | Condicional | Obrigatório quando o novo status for `cancelado`; até 500 caracteres.       |
+
+Transições permitidas nesta operação:
+
+| Status atual     | Próximos status permitidos      |
+| ---------------- | ------------------------------- |
+| `em_analise`     | `em_atendimento` ou `cancelado` |
+| `em_atendimento` | `concluido` ou `cancelado`      |
+
+Não são permitidos saltos, retrocessos, repetição de transição ou alteração de ocorrências finalizadas. A solução não é obrigatória para concluir uma ocorrência.
+
+Quando há transferência, o novo responsável precisa existir e possuir perfil `GESTOR`. Após a transferência, o gestor anterior deixa de poder alterar aquele atendimento; o novo responsável passa a encontrá-lo em sua lista de atendimentos.
+
+A cada mudança efetiva é criado o evento de histórico correspondente (`priority_changed`, `assignee_changed`, `solution_updated` e/ou `status_changed`). Enviar novamente um valor igual ao que já está salvo não deve gerar evento nem incrementar a versão se nenhuma alteração efetiva ocorrer.
+
+O controle de concorrência usa `version`: se outra operação alterar a ocorrência após o cliente ter consultado seus dados, a atualização baseada em uma versão antiga deve retornar `409 Conflict`. A alteração da ocorrência e seus eventos são feitos em uma única transação.
+
+A resposta implementada pelo service possui a forma geral:
+
+```json
+{
+  "occurrence": {
+    "id": 1,
+    "status": "em_atendimento",
+    "version": 3
+  },
+  "changed": true,
+  "history": []
+}
+```
+
+O exemplo é ilustrativo: `occurrence` contém os dados retornados pelo Prisma e `history` contém os eventos gerados naquela operação.
+
+> **Observação ainda pendente:** o campo `observation` aparece na regra de negócio mais recente, mas não está incluído no DTO/armazenamento descrito nesta versão. Como a API utiliza validação estrita (`forbidNonWhitelisted`), enviar `observation` atualmente é rejeitado como campo não permitido; não será persistido. A equipe ainda precisa decidir se a observação será armazenada no histórico, em campo próprio ou em uma entidade separada.
+
+## Consultas administrativas
+
+As consultas administrativas exigem token de `GESTOR`:
+
+### Fila de triagem
+
+`GET /api/v1/admin/occurrences/review`
+
+Retorna ocorrências com status `analise_pendente` e sem responsável. Filtros disponíveis atualmente:
+
+| Parâmetro  | Descrição                     | Valores                             |
+| ---------- | ----------------------------- | ----------------------------------- |
+| `search`   | Busca por texto/identificador | Até 200 caracteres                  |
+| `priority` | Prioridade                    | `baixa`, `media`, `alta`, `critica` |
+| `period`   | Dias desde a criação          | `3`, `7`, `15`                      |
+
+### Meus atendimentos
+
+`GET /api/v1/admin/occurrences/mine`
+
+Retorna ocorrências ativas atribuídas ao gestor autenticado. Filtros disponíveis atualmente:
+
+| Parâmetro  | Descrição                     | Valores                             |
+| ---------- | ----------------------------- | ----------------------------------- |
+| `search`   | Busca por texto/identificador | Até 200 caracteres                  |
+| `status`   | Status                        | `em_analise`, `em_atendimento`      |
+| `priority` | Prioridade                    | `baixa`, `media`, `alta`, `critica` |
+| `period`   | Dias desde a criação          | `7`, `30`, `90`                     |
+
+### Gestores disponíveis para transferência
+
+`GET /api/v1/admin/assignable-users`
+
+Retorna usuários com perfil `GESTOR`, para que o frontend apresente opções de atribuição. A autorização e a validação do gestor escolhido são realizadas novamente pelo backend na atualização do atendimento.
+
+> As consultas administrativas ainda não possuem paginação nesta versão. As rotas de listagem geral, ocorrências finalizadas e dashboard/statísticas continuam pendentes.
+
 ## Consultar ocorrências e histórico
 
 ### Listar ocorrências próprias
@@ -385,7 +584,7 @@ Os tipos de evento previstos no domínio são:
 | `comment_added`      | Inclusão de comentário.             |
 | `evaluated`          | Registro de avaliação.              |
 
-Nesta etapa, o evento `occurrence_created` já é gravado junto à ocorrência. Os demais eventos serão gravados à medida que os fluxos administrativos, comentários e avaliações forem implementados.
+Os eventos `occurrence_created`, `priority_changed`, `assignee_assigned` e `status_changed` fazem parte dos fluxos de criação, assunção e cancelamento. O fluxo de atendimento também registra `priority_changed`, `assignee_changed`, `solution_updated` e `status_changed` para alterações efetivas. `comment_added` e `evaluated` permanecem associados às funcionalidades de comentários e avaliações, ainda pendentes.
 
 O histórico preserva snapshots de autor e, quando aplicável, snapshots dos responsáveis. O estado atual da ocorrência é armazenado em `Occurrence`; o histórico registra as mudanças realizadas.
 
@@ -402,7 +601,7 @@ Os principais códigos utilizados ou previstos nos fluxos atuais são:
 | `401`  | Unauthorized | Token ausente, inválido, expirado/revogado ou credenciais inválidas. |
 | `403`  | Forbidden    | Usuário autenticado sem perfil exigido.                              |
 | `404`  | Not Found    | Recurso inexistente ou indisponível para aquele usuário.             |
-| `409`  | Conflict     | E-mail duplicado ou conflito de estado/regra de negócio.             |
+| `409`  | Conflict     | E-mail duplicado, transição inválida ou versão desatualizada.        |
 
 O NestJS fornece respostas de erro para as exceções HTTP lançadas pelos serviços, Guards e pipes. Um envelope de erro padronizado deverá ser consolidado na etapa de documentação/integração.
 
@@ -550,25 +749,20 @@ npm run test:e2e
 npm run build
 ```
 
-Os fluxos já exercitados manualmente durante o desenvolvimento incluem cadastro/login, consulta de `/auth/me` e criação de ocorrência. A cobertura automatizada e a validação sistemática de todos os cenários de autorização ainda precisam ser ampliadas.
+Os fluxos já exercitados manualmente durante o desenvolvimento incluem cadastro/login, consulta de `/auth/me`, criação de ocorrência, consultas administrativas e assunção de ocorrência. Os endpoints de cancelamento durante a triagem e atualização de atendimento foram adicionados mais recentemente; a validação manual completa de cenários positivos, autorização, transições e concorrência ainda precisa ser concluída. A cobertura automatizada também precisa ser ampliada.
 
 ## Próximas etapas
 
 Os itens abaixo fazem parte do escopo planejado e não devem ser considerados endpoints concluídos até serem implementados e testados:
 
-- provisionamento controlado do primeiro `GESTOR`;
-- fila administrativa de revisão de ocorrências;
-- assumir ocorrência, definindo prioridade e responsável;
-- atualizar atendimento, status e solução;
-- cancelar ocorrência respeitando as transições permitidas;
-- listar atendimentos atribuídos ao gestor;
-- consultar ocorrências finalizadas;
-- consultar gestores elegíveis para atribuição;
-- comentários e avaliações;
-- dashboard e estatísticas;
-- ampliar testes unitários, integração e E2E;
-- documentação OpenAPI/Swagger e contrato final com Web/Mobile;
-- revisar armazenamento e transporte de imagens/anexos.
+- implementar comentários do solicitante e avaliação de ocorrências finalizadas;
+- implementar listagem administrativa geral e listagem de ocorrências finalizadas;
+- implementar dashboard e estatísticas administrativas;
+- definir e implementar a persistência do campo `observation` do atendimento;
+- implementar paginação e completar os filtros das listagens conforme contrato atualizado;
+- ampliar testes unitários, de integração e E2E para autorização, transições, concorrência e histórico;
+- consolidar documentação OpenAPI/Swagger e contrato final com Web/Mobile;
+- revisar armazenamento e transporte de imagens/anexos e o módulo de anexos.
 
 ## Regras importantes para integração
 
@@ -578,6 +772,9 @@ Os itens abaixo fazem parte do escopo planejado e não devem ser considerados en
 - O solicitante só pode acessar suas próprias ocorrências.
 - O gestor só pode executar operações administrativas permitidas pelo estado da ocorrência e pelas regras de atribuição.
 - Ocorrência e evento histórico correspondente devem ser gravados na mesma transação quando a operação exigir auditoria.
+- `version` deve ser incrementada em cada alteração efetiva para permitir controle otimista de concorrência.
+- `finishedAt` é preenchido quando a ocorrência passa para `concluido` ou `cancelado`.
+- Apenas o gestor atualmente responsável pode modificar o atendimento; durante a triagem, qualquer gestor pode cancelar uma ocorrência pendente sem responsável.
 - Datas são retornadas em formato ISO 8601.
 - Os IDs de ocorrência são numéricos; o código de exibição `OCC-{id}` é uma representação para interface, não outro identificador do banco.
 

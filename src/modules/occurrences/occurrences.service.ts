@@ -26,6 +26,7 @@ import {
   FINAL_STATUSES,
 } from './constants/occurrences.constants.js';
 import { CancelOccurrenceDto } from './dto/cancel-occurrence.dto.js';
+import { UpdateOccurrenceAttendanceDto } from './dto/update-occurrence-attendance.dto.js';
 
 @Injectable()
 export class OccurrencesService {
@@ -497,6 +498,289 @@ export class OccurrencesService {
       return {
         ...updatedOccurrence,
         history: [this.serializeHistoryEvent(event)],
+      };
+    });
+  }
+
+  async updateAttendance(
+    id: number,
+    dto: UpdateOccurrenceAttendanceDto,
+    user: AuthenticatedUser,
+  ) {
+    this.validateId(id);
+
+    if (user.role !== 'GESTOR') {
+      throw new ForbiddenException(
+        'Somente gestores podem atualizar atendimentos.',
+      );
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      const current = await tx.occurrence.findUnique({
+        where: { id },
+      });
+
+      if (!current) {
+        throw new NotFoundException('Ocorrência não encontrada.');
+      }
+
+      // Apenas o gestor responsável pode modificar o atendimento.
+      if (current.responsableId !== user.id) {
+        throw new ForbiddenException(
+          'Somente o gestor responsável pode alterar este atendimento.',
+        );
+      }
+
+      // Ocorrências finalizadas não podem ser modificadas.
+      if (FINAL_STATUSES.includes(current.status)) {
+        throw new ConflictException('Esta ocorrência já foi finalizada.');
+      }
+
+      // Verifica se o frontend está usando a versão atual.
+      if (current.version !== dto.version) {
+        throw new ConflictException(
+          'A ocorrência foi atualizada. Consulte os dados mais recentes.',
+        );
+      }
+
+      const nextStatus = dto.status ?? current.status;
+
+      const statusChanged =
+        dto.status !== undefined && dto.status !== current.status;
+
+      if (statusChanged) {
+        const allowedTransitions: Partial<
+          Record<OccurrenceStatus, OccurrenceStatus[]>
+        > = {
+          [OccurrenceStatus.em_analise]: [
+            OccurrenceStatus.em_atendimento,
+            OccurrenceStatus.cancelado,
+          ],
+          [OccurrenceStatus.em_atendimento]: [
+            OccurrenceStatus.concluido,
+            OccurrenceStatus.cancelado,
+          ],
+        };
+
+        const allowed = allowedTransitions[current.status] ?? [];
+
+        if (!allowed.includes(nextStatus)) {
+          throw new ConflictException(
+            `Transição de ${current.status} para ${nextStatus} não permitida.`,
+          );
+        }
+      }
+
+      // Motivo é obrigatório quando o status muda para cancelado.
+      if (
+        nextStatus === OccurrenceStatus.cancelado &&
+        !dto.cancellationReason
+      ) {
+        throw new BadRequestException('Informe o motivo do cancelamento.');
+      }
+
+      if (
+        dto.cancellationReason !== undefined &&
+        nextStatus !== OccurrenceStatus.cancelado
+      ) {
+        throw new BadRequestException(
+          'O motivo só pode ser informado durante o cancelamento.',
+        );
+      }
+
+      // Verifica se a nova prioridade realmente mudou.
+      const priorityChanged =
+        dto.priority !== undefined && dto.priority !== current.priority;
+
+      // Verifica se a solução realmente mudou.
+      const solutionChanged =
+        dto.solutionApplied !== undefined &&
+        dto.solutionApplied !== current.solutionApplied;
+
+      // Verifica se haverá transferência de responsável.
+      const responsibleChanged =
+        dto.responsable !== undefined &&
+        dto.responsable !== current.responsableId;
+
+      let newResponsible: { id: number; name: string } | null = null;
+
+      if (responsibleChanged) {
+        newResponsible = await tx.user.findFirst({
+          where: {
+            id: dto.responsable,
+            role: 'GESTOR',
+          },
+          select: {
+            id: true,
+            name: true,
+          },
+        });
+
+        if (!newResponsible) {
+          throw new BadRequestException(
+            'O responsável informado não existe ou não é um gestor.',
+          );
+        }
+      }
+
+      const changed =
+        priorityChanged ||
+        solutionChanged ||
+        responsibleChanged ||
+        statusChanged;
+
+      if (!changed) {
+        return {
+          occurrence: current,
+          changed: false,
+          history: [],
+        };
+      }
+
+      // Prepara somente os campos que realmente mudaram.
+      const updateData: {
+        version: { increment: number };
+        priority?: Priority;
+        solutionApplied?: string;
+        responsableId?: number;
+        status?: OccurrenceStatus;
+        finishedAt?: Date;
+      } = {
+        version: { increment: 1 },
+      };
+
+      if (priorityChanged) {
+        updateData.priority = dto.priority!;
+      }
+
+      if (solutionChanged) {
+        updateData.solutionApplied = dto.solutionApplied!;
+      }
+
+      if (responsibleChanged && newResponsible) {
+        updateData.responsableId = newResponsible.id;
+      }
+
+      if (statusChanged) {
+        updateData.status = nextStatus;
+
+        if (FINAL_STATUSES.includes(nextStatus)) {
+          updateData.finishedAt = new Date();
+        }
+      }
+
+      // Atualização condicional para proteger contra concorrência.
+      const result = await tx.occurrence.updateMany({
+        where: {
+          id,
+          version: dto.version,
+          responsableId: user.id,
+          status: current.status,
+        },
+        data: updateData,
+      });
+
+      if (result.count !== 1) {
+        throw new ConflictException(
+          'A ocorrência foi modificada por outra operação. Atualize os dados e tente novamente.',
+        );
+      }
+
+      const updatedOccurrence = await tx.occurrence.findUniqueOrThrow({
+        where: { id },
+      });
+
+      const eventAuthor = {
+        occurrenceId: id,
+        authorId: user.id,
+        authorNameSnapshot: user.name,
+        authorRoleSnapshot: user.role,
+      };
+
+      const events = [];
+
+      if (priorityChanged) {
+        const event = await tx.historyEvent.create({
+          data: {
+            ...eventAuthor,
+            type: HistoryEventType.priority_changed,
+            description: 'Prioridade alterada',
+            metadata: {
+              previousPriority: current.priority,
+              newPriority: dto.priority!,
+            },
+          },
+        });
+
+        events.push(event);
+      }
+
+      if (responsibleChanged && newResponsible) {
+        const event = await tx.historyEvent.create({
+          data: {
+            ...eventAuthor,
+            type: HistoryEventType.assignee_changed,
+            description: `Responsável transferido de ${user.name} para ${newResponsible.name}`,
+            metadata: {
+              previousAssigneeId: user.id,
+              previousAssigneeName: user.name,
+              newAssigneeId: newResponsible.id,
+              newAssigneeName: newResponsible.name,
+            },
+            previousResponsibleId: user.id,
+            previousResponsibleNameSnapshot: user.name,
+            newResponsibleId: newResponsible.id,
+            newResponsibleNameSnapshot: newResponsible.name,
+          },
+        });
+
+        events.push(event);
+      }
+
+      if (solutionChanged) {
+        const event = await tx.historyEvent.create({
+          data: {
+            ...eventAuthor,
+            type: HistoryEventType.solution_updated,
+            description: 'Solução aplicada atualizada',
+            metadata: {
+              previousSolution: current.solutionApplied,
+              newSolution: dto.solutionApplied!,
+            },
+          },
+        });
+
+        events.push(event);
+      }
+
+      if (statusChanged) {
+        const event = await tx.historyEvent.create({
+          data: {
+            ...eventAuthor,
+            type: HistoryEventType.status_changed,
+            description:
+              nextStatus === OccurrenceStatus.cancelado
+                ? 'Ocorrência cancelada durante o atendimento'
+                : nextStatus === OccurrenceStatus.concluido
+                  ? 'Ocorrência concluída'
+                  : 'Atendimento iniciado',
+            metadata: {
+              previousStatus: current.status,
+              newStatus: nextStatus,
+              ...(nextStatus === OccurrenceStatus.cancelado
+                ? { reason: dto.cancellationReason }
+                : {}),
+            },
+          },
+        });
+
+        events.push(event);
+      }
+
+      return {
+        occurrence: updatedOccurrence,
+        changed: true,
+        history: events.map((event) => this.serializeHistoryEvent(event)),
       };
     });
   }

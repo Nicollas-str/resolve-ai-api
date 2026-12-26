@@ -4,6 +4,7 @@ import {
   Get,
   Param,
   ParseIntPipe,
+  Patch,
   Post,
   Query,
   Req,
@@ -21,6 +22,7 @@ import { ListOccurrencesQueryDto } from './dto/list-occurrences-query.dto.js';
 import { OccurrencesService } from './occurrences.service.js';
 import { AssumeOccurrenceDto } from './dto/assume-occurrence.dto.js';
 import { CancelOccurrenceDto } from './dto/cancel-occurrence.dto.js';
+import { UpdateOccurrenceAttendanceDto } from './dto/update-occurrence-attendance.dto.js';
 
 @Controller('occurrences')
 @UseGuards(JwtAuthGuard)
@@ -80,5 +82,16 @@ export class OccurrencesController {
     @Req() request: RequestWithUser,
   ) {
     return this.occurrencesService.cancelDuringTriage(id, dto, request.user);
+  }
+
+  @Patch(':id/attendance')
+  @UseGuards(RolesGuard)
+  @Roles('GESTOR')
+  updateAttendance(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: UpdateOccurrenceAttendanceDto,
+    @Req() request: RequestWithUser,
+  ) {
+    return this.occurrencesService.updateAttendance(id, dto, request.user);
   }
 }
