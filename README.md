@@ -4,8 +4,6 @@ API REST do **Resolve Aí**, uma plataforma para registrar, acompanhar e gerenci
 
 O projeto é responsável pelo backend da solução: autenticação, autorização, persistência, regras de negócio, histórico e disponibilização dos dados para as aplicações Web e Mobile.
 
-> **Atualização:** 25/12/2026. Esta documentação reúne os fluxos já implementados e os endpoints administrativos adicionados durante o desenvolvimento. As seções de cancelamento e atendimento refletem as alterações compartilhadas após a geração do ZIP enviado; a validação manual completa desses dois fluxos ainda deve ser concluída. Os caminhos de API usam o prefixo global `/api/v1`.
-
 ## Índice
 
 - [Visão geral](#visão-geral)
