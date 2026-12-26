@@ -22,9 +22,9 @@ import { MyAttendancesQueryDto } from './dto/my-attendances-query.dto.js';
 import type { AuthenticatedUser } from '../auth/auth.types.js';
 import {
   ACTIVE_STATUSES,
-  CATEGORY_LABELS,
   FINAL_STATUSES,
 } from './constants/occurrences.constants.js';
+import { getCategoryLabel } from '../categories/constants/categories.constants.js';
 import { CancelOccurrenceDto } from './dto/cancel-occurrence.dto.js';
 import { UpdateOccurrenceAttendanceDto } from './dto/update-occurrence-attendance.dto.js';
 
@@ -187,7 +187,7 @@ export class OccurrencesService {
         occurrence.description,
         `OCC-${occurrence.id}`,
         occurrence.category,
-        CATEGORY_LABELS[occurrence.category] ?? occurrence.category,
+        getCategoryLabel(occurrence.category),
         occurrence.location,
       ];
 

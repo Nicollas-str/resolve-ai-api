@@ -9,16 +9,7 @@ import {
 } from 'class-validator';
 
 import { PhotoDataUrlValidator } from './photo-data-url.validator.js';
-
-export const OCCURRENCE_CATEGORIES = [
-  'manutencao',
-  'limpeza',
-  'seguranca',
-  'infraestrutura',
-  'hidraulica',
-  'eletrica',
-  'outros',
-] as const;
+import { CATEGORY_VALUES } from '../../categories/constants/categories.constants.js';
 
 export class CreateOccurrenceDto {
   @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
@@ -36,7 +27,7 @@ export class CreateOccurrenceDto {
   @Transform(({ value }) =>
     typeof value === 'string' ? value.trim().toLowerCase() : value,
   )
-  @IsIn(OCCURRENCE_CATEGORIES)
+  @IsIn([...CATEGORY_VALUES])
   category!: string;
 
   @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))

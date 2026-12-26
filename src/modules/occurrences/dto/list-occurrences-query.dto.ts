@@ -1,8 +1,6 @@
 import { Transform, Type } from 'class-transformer';
 import { IsIn, IsOptional, IsString, MaxLength } from 'class-validator';
 
-import { OCCURRENCE_CATEGORIES } from './create-occurrence.dto.js';
-
 export class ListOccurrencesQueryDto {
   @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   @IsOptional()
