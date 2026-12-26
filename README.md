@@ -1,29 +1,35 @@
-# Resolve Aí — API
+# Resolve Aí — API Backend
 
 API REST do **Resolve Aí**, uma plataforma para registrar, acompanhar e gerenciar ocorrências de serviços, como manutenção, limpeza, segurança, infraestrutura, hidráulica e elétrica.
 
-O projeto é responsável pelo backend da solução: autenticação, autorização, persistência, regras de negócio, histórico e disponibilização dos dados para as aplicações Web e Mobile.
+O backend é responsável por autenticação, autorização, persistência, regras de negócio, atendimento administrativo, histórico de auditoria e disponibilização dos dados para as aplicações Web e Mobile.
 
 ## Índice
 
 - [Visão geral](#visão-geral)
 - [Tecnologias](#tecnologias)
-- [Arquitetura](#arquitetura)
+- [Arquitetura e estrutura](#arquitetura-e-estrutura)
 - [Perfis e permissões](#perfis-e-permissões)
-- [Modelo de domínio](#modelo-de-domínio)
-- [Status e prioridades](#status-e-prioridades)
+- [Modelo de domínio e relacionamentos](#modelo-de-domínio-e-relacionamentos)
+- [Status, prioridades e categorias](#status-prioridades-e-categorias)
 - [Autenticação e sessão](#autenticação-e-sessão)
-- [Endpoints implementados](#endpoints-implementados)
-- [Criar uma ocorrência](#criar-uma-ocorrência)
-- [Consultar ocorrências e histórico](#consultar-ocorrências-e-histórico)
-- [Filtros da listagem](#filtros-da-listagem)
+- [Base URL e endpoints](#base-url-e-endpoints)
+- [Categorias](#categorias)
+- [Usuários e autenticação](#usuários-e-autenticação)
+- [Ocorrências](#ocorrências)
+- [Atendimento administrativo](#atendimento-administrativo)
+- [Comentários e avaliações](#comentários-e-avaliações)
+- [Consultas administrativas e paginação](#consultas-administrativas-e-paginação)
+- [Dashboard e estatísticas](#dashboard-e-estatísticas)
 - [Histórico e auditoria](#histórico-e-auditoria)
 - [Respostas e erros HTTP](#respostas-e-erros-http)
 - [Configuração local](#configuração-local)
 - [Execução com Docker](#execução-com-docker)
-- [Prisma e banco de dados](#prisma-e-banco-de-dados)
-- [Testes](#testes)
-- [Próximas etapas](#próximas-etapas)
+- [Prisma e migrations](#prisma-e-migrations)
+- [Provisionamento de gestor](#provisionamento-de-gestor)
+- [Testes automatizados](#testes-automatizados)
+- [Estado atual e próximas etapas](#estado-atual-e-próximas-etapas)
+- [Regras para integração com Web/Mobile](#regras-para-integração-com-webmobile)
 
 ## Visão geral
 
@@ -31,171 +37,234 @@ O Resolve Aí conecta pessoas que identificam problemas às pessoas responsávei
 
 Fluxo resumido:
 
-1. Um **SOLICITANTE** registra uma ocorrência, informando título, descrição, categoria e localização, podendo anexar uma imagem.
-2. A ocorrência é criada com status `analise_pendente`, sem prioridade e sem responsável.
+1. Um **SOLICITANTE** cria uma ocorrência, informando título, descrição, categoria e localização. Também pode enviar uma imagem.
+2. A ocorrência nasce com status `analise_pendente`, sem prioridade e sem gestor responsável.
 3. Um **GESTOR** consulta a fila de triagem, define a prioridade e assume a ocorrência.
-4. O gestor responsável inicia e atualiza o atendimento, podendo transferir a responsabilidade, registrar a solução ou cancelar conforme as transições permitidas.
-5. As alterações relevantes são registradas no histórico. Durante a triagem, qualquer gestor pode cancelar uma ocorrência pendente e sem responsável, informando o motivo.
-6. Após a conclusão ou o cancelamento, o solicitante poderá avaliar a ocorrência, conforme as regras do domínio.
+4. O gestor responsável inicia e atualiza o atendimento. Pode registrar solução e observação, alterar prioridade e transferir a responsabilidade para outro gestor.
+5. O atendimento pode ser concluído ou cancelado, respeitando as transições permitidas. Durante a triagem, qualquer gestor pode cancelar uma ocorrência ainda pendente e sem responsável.
+6. O solicitante pode acompanhar o histórico, adicionar comentários enquanto a ocorrência estiver ativa e avaliar uma ocorrência finalizada.
+7. As operações relevantes geram eventos de auditoria associados à ocorrência.
 
 ## Tecnologias
 
-| Tecnologia                              | Utilização                         |
-| --------------------------------------- | ---------------------------------- |
-| Node.js 24                              | Runtime JavaScript/TypeScript      |
-| NestJS 12                               | Framework da API                   |
-| TypeScript                              | Linguagem                          |
-| PostgreSQL 18                           | Banco de dados relacional          |
-| Prisma 7.10.1                           | ORM, schema e migrations           |
-| `@prisma/adapter-pg` e `pg`             | Conexão do Prisma com PostgreSQL   |
-| Argon2id (`argon2`)                     | Hash e verificação de senhas       |
-| `@nestjs/jwt`                           | Assinatura e verificação de JWT    |
-| `class-validator` e `class-transformer` | Validação e transformação de DTOs  |
-| Sharp                                   | Validação/decodificação de imagens |
-| Docker e Docker Compose                 | Ambiente containerizado            |
-| Vitest                                  | Testes automatizados               |
+| Tecnologia                              | Utilização                           |
+| --------------------------------------- | ------------------------------------ |
+| Node.js 24                              | Runtime JavaScript/TypeScript        |
+| NestJS 12                               | Framework da API                     |
+| TypeScript                              | Linguagem                            |
+| PostgreSQL 18                           | Banco de dados relacional            |
+| Prisma 7.10.1                           | ORM, schema e migrations             |
+| `@prisma/adapter-pg` e `pg`             | Conexão do Prisma com PostgreSQL     |
+| Argon2id (`argon2`)                     | Hash e verificação de senhas         |
+| `@nestjs/jwt`                           | Assinatura e verificação de JWT      |
+| `class-validator` e `class-transformer` | Validação e transformação de DTOs    |
+| Sharp                                   | Validação e decodificação de imagens |
+| Docker e Docker Compose                 | Ambiente containerizado              |
+| Vitest                                  | Testes unitários e e2e               |
 
-As versões acima representam as versões/configurações adotadas durante o desenvolvimento; consulte `package.json` e `package-lock.json` para os detalhes instalados.
+As versões exatas instaladas estão em `package.json` e `package-lock.json`.
 
-## Arquitetura
+## Arquitetura e estrutura
 
-O backend utiliza um **monólito modular NestJS**. Os domínios são separados em módulos dentro de uma única aplicação, sem divisão em microserviços.
+O backend utiliza um **monólito modular NestJS**: uma única aplicação organizada em módulos por responsabilidade. Não há divisão em microserviços.
 
-Estrutura principal:
+Estrutura principal do repositório:
 
 ```text
 resolve-ai-api/
 ├── prisma/
 │   ├── migrations/
-│   └── schema.prisma
-├── scripts/                     # scripts administrativos (quando adicionados)
+│   ├── schema.prisma
+│   └── migration_lock.toml
+├── scripts/
+│   └── provision-gestor.ts
 ├── src/
 │   ├── database/
 │   │   └── prisma/
-│   │       ├── prisma.module.ts
-│   │       └── prisma.service.ts
 │   ├── generated/
-│   │   └── prisma/              # Prisma Client gerado; não editar manualmente
+│   │   └── prisma/                 # Prisma Client gerado; não editar manualmente
 │   ├── modules/
 │   │   ├── auth/
 │   │   ├── users/
+│   │   ├── categories/
 │   │   ├── occurrences/
 │   │   ├── comments/
-│   │   ├── attachments/
 │   │   ├── evaluations/
-│   │   └── dashboard/
+│   │   ├── dashboard/
+│   │   └── attachments/            # Estrutura inicial; fluxo ainda não implementado
+│   ├── utils/
 │   ├── app.module.ts
 │   └── main.ts
+├── test/                           # Testes e2e
 ├── Dockerfile
 ├── docker-compose.yml
 ├── .dockerignore
 ├── .env.example
+├── prisma7.config.ts
+├── vitest.config.ts
+├── vitest.config.e2e.ts
 └── package.json
 ```
 
+### Responsabilidade dos módulos
+
+| Módulo              | Responsabilidade atual                                                                                            |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `AuthModule`        | Login, emissão e validação de JWT, sessões e logout/revogação.                                                    |
+| `UsersModule`       | Cadastro público de solicitantes e consulta de gestores disponíveis para atribuição.                              |
+| `CategoriesModule`  | Lista fixa de categorias e seus rótulos; endpoint público de consulta.                                            |
+| `OccurrencesModule` | Criação, consultas, triagem, assunção, cancelamento, atendimento, transferência, solução, observação e histórico. |
+| `CommentsModule`    | Inclusão de comentários do solicitante como eventos de histórico.                                                 |
+| `EvaluationsModule` | Avaliação única de ocorrência finalizada pelo solicitante proprietário.                                           |
+| `DashboardModule`   | Indicadores administrativos agregados a partir da tabela de ocorrências.                                          |
+| `AttachmentsModule` | Estrutura inicial; o envio de imagem atualmente ocorre por `photoDataUrl` na criação da ocorrência.               |
+
 ### Responsabilidade das camadas
 
-- **Controllers:** recebem requisições HTTP e encaminham os dados ao serviço do domínio.
-- **DTOs:** definem e validam os dados aceitos pela API.
+- **Controllers:** recebem requisições HTTP e encaminham os dados ao serviço.
+- **DTOs:** definem e validam o formato dos dados recebidos.
 - **Services:** concentram regras de negócio e operações com o banco.
 - **Guards:** protegem rotas por autenticação e perfil.
 - **PrismaService:** centraliza o acesso ao PostgreSQL.
-- **Prisma schema/migrations:** definem o modelo e a evolução do banco.
+- **Prisma schema/migrations:** definem o modelo relacional e a evolução do banco.
+
+O prefixo global configurado em `main.ts` é `/api/v1`. O `ValidationPipe` global utiliza `transform`, `whitelist` e `forbidNonWhitelisted`; por isso, os DTOs transformam e validam os parâmetros, e propriedades não declaradas no DTO são rejeitadas.
 
 ## Perfis e permissões
 
-A API utiliza exclusivamente os perfis:
+A API utiliza exclusivamente estes perfis:
 
-| Perfil        | Responsabilidade                                                                       |
-| ------------- | -------------------------------------------------------------------------------------- |
-| `SOLICITANTE` | Registrar e acompanhar as próprias ocorrências, comentar e avaliar quando permitido.   |
-| `GESTOR`      | Revisar ocorrências, assumir e administrar atendimentos conforme as regras do domínio. |
+| Perfil        | Responsabilidade                                                                                                                        |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `SOLICITANTE` | Registrar ocorrências, consultar somente as próprias, comentar enquanto estiverem ativas e avaliar quando finalizadas.                  |
+| `GESTOR`      | Consultar filas e indicadores administrativos, assumir ocorrências, atender, transferir responsabilidade e cancelar conforme as regras. |
 
-O cadastro público **não aceita o campo `role`**. Todo cadastro realizado por `POST /users` recebe o perfil padrão `SOLICITANTE`, definido no Prisma e no PostgreSQL.
+O cadastro público **não aceita o campo `role`**. Todo usuário criado por `POST /users` recebe o perfil `SOLICITANTE`.
 
-A promoção para `GESTOR` não deve ser disponibilizada em uma rota pública. O provisionamento inicial de gestores deve ocorrer por procedimento administrativo controlado. O comando de provisionamento ainda deve ser confirmado/documentado separadamente antes de ser considerado disponível.
+O backend obtém a identidade e o perfil da sessão autenticada. Não confia em `createdById`, `authorId`, `responsableId` ou `role` privilegiado enviado livremente pelo frontend.
 
-## Modelo de domínio
+## Modelo de domínio e relacionamentos
 
-O modelo principal possui três entidades:
+O schema principal está em `prisma/schema.prisma`. Os modelos persistidos são `User`, `AuthSession`, `Occurrence` e `HistoryEvent`.
 
 ### User
 
-Armazena a identidade do usuário, incluindo `id`, `name`, `email`, `passwordHash`, `role` e `createdAt`. A senha original não é armazenada; apenas seu hash Argon2id.
+Armazena `id`, `name`, `email`, `passwordHash`, `role` e `createdAt`. A senha original não é armazenada; somente o hash Argon2id.
+
+### AuthSession
+
+Registra sessões de autenticação com identificador UUID, `userId`, `expiresAt`, `revokedAt` e `createdAt`. É utilizada pelo `JwtAuthGuard` para rejeitar sessões expiradas ou revogadas.
 
 ### Occurrence
 
-Representa a solicitação. Entre os campos principais estão:
+Representa a solicitação. Campos principais:
 
 - `id`: identificador numérico;
 - `title`, `description`, `category` e `location`;
-- `photoDataUrl`: imagem opcional no formato Data URL;
+- `photoDataUrl`: imagem opcional em Data URL;
 - `priority` e `status`;
 - `createdById`: usuário que criou a ocorrência;
 - `responsableId`: gestor responsável, quando atribuído;
 - `solutionApplied`: solução registrada pelo gestor;
+- `observation`: observação administrativa atual, opcional;
 - `evaluated`, `rating` e `evaluationComment`;
-- `version`: número incrementado em alterações para controle otimista de concorrência;
+- `version`: versão para controle otimista de concorrência;
 - `finishedAt`: data de conclusão ou cancelamento;
 - `createdAt` e `updatedAt`.
 
 ### HistoryEvent
 
-Registra os eventos relacionados à ocorrência. Cada evento possui identificador, ocorrência, autor, tipo, data, descrição, metadados e snapshots do nome e perfil do autor no momento da ação.
+Registra os eventos associados a uma ocorrência. Possui `occurrenceId`, `authorId`, tipo, timestamp, descrição, metadados JSONB e snapshots do nome e perfil do autor. Também mantém snapshots dos responsáveis anterior e novo quando há transferência.
 
-O histórico é uma trilha de auditoria. O estado atual da ocorrência permanece armazenado na própria entidade `Occurrence`.
+Comentários e avaliações geram eventos nesse histórico. As observações administrativas ficam no campo atual `Occurrence.observation`, e cada alteração ou remoção gera um evento `observation_updated` com os valores anterior e novo nos metadados.
 
-### AuthSession
+### Relacionamentos principais
 
-Registra sessões de autenticação para permitir verificar expiração e revogação de tokens. A sessão possui identificador UUID, usuário, data de expiração, data de revogação opcional e data de criação.
+Os relacionamentos são definidos no Prisma por `@relation()` e materializados no PostgreSQL por chaves estrangeiras:
 
-## Status e prioridades
+| Relacionamento                                   | Cardinalidade | Chave estrangeira                                         |
+| ------------------------------------------------ | ------------- | --------------------------------------------------------- |
+| Usuário → ocorrências criadas                    | 1:N           | `Occurrence.createdById`                                  |
+| Usuário → ocorrências atribuídas                 | 1:N           | `Occurrence.responsableId` (opcional)                     |
+| Ocorrência → eventos de histórico                | 1:N           | `HistoryEvent.occurrenceId`                               |
+| Usuário → eventos escritos                       | 1:N           | `HistoryEvent.authorId`                                   |
+| Usuário → sessões                                | 1:N           | `AuthSession.userId`                                      |
+| Usuário → eventos como responsável anterior/novo | 1:N           | `HistoryEvent.previousResponsibleId` / `newResponsibleId` |
+
+As categorias são uma lista fixa em código, não uma tabela relacional. Comentários são armazenados nos metadados de `HistoryEvent`; avaliações são armazenadas diretamente em `Occurrence` e também registradas no histórico. Não há tabelas independentes `Category`, `Comment` ou `Evaluation` nesta versão.
+
+## Status, prioridades e categorias
 
 ### Status da ocorrência
 
-| Valor              | Significado                       |
-| ------------------ | --------------------------------- |
-| `analise_pendente` | Aguardando análise de um gestor.  |
-| `em_analise`       | Ocorrência assumida para análise. |
-| `em_atendimento`   | Atendimento em andamento.         |
-| `concluido`        | Atendimento concluído.            |
-| `cancelado`        | Ocorrência cancelada.             |
+| Valor              | Significado                        |
+| ------------------ | ---------------------------------- |
+| `analise_pendente` | Aguardando análise de um gestor.   |
+| `em_analise`       | Ocorrência assumida por um gestor. |
+| `em_atendimento`   | Atendimento em andamento.          |
+| `concluido`        | Atendimento concluído.             |
+| `cancelado`        | Ocorrência cancelada.              |
+
+Transições administrativas permitidas:
+
+| Status atual       | Próximos status permitidos                               |
+| ------------------ | -------------------------------------------------------- |
+| `analise_pendente` | `em_analise` por assunção; `cancelado` durante triagem.  |
+| `em_analise`       | `em_atendimento` ou `cancelado` pelo gestor responsável. |
+| `em_atendimento`   | `concluido` ou `cancelado` pelo gestor responsável.      |
+| `concluido`        | Estado final; não pode ser alterado.                     |
+| `cancelado`        | Estado final; não pode ser alterado.                     |
+
+Não são permitidos saltos, retrocessos ou alterações de uma ocorrência finalizada. A conclusão não exige o preenchimento de `solutionApplied`.
 
 ### Prioridades
 
-| Valor     | Significado         |
-| --------- | ------------------- |
-| `baixa`   | Baixa prioridade.   |
-| `media`   | Prioridade média.   |
-| `alta`    | Alta prioridade.    |
-| `critica` | Prioridade crítica. |
+- `baixa`
+- `media`
+- `alta`
+- `critica`
 
-Na criação, a ocorrência começa com status `analise_pendente`, `priority: null` e `responsableId: null`. A prioridade será definida no fluxo de análise/atendimento do gestor.
+Na criação, a prioridade começa como `null`. É definida quando o gestor assume a ocorrência.
+
+### Categorias
+
+O endpoint público `GET /api/v1/categories` retorna os valores e rótulos disponíveis:
+
+| `value`          | `label`        |
+| ---------------- | -------------- |
+| `manutencao`     | Manutenção     |
+| `limpeza`        | Limpeza        |
+| `seguranca`      | Segurança      |
+| `infraestrutura` | Infraestrutura |
+| `hidraulica`     | Hidráulica     |
+| `eletrica`       | Elétrica       |
+| `outros`         | Outros         |
+
+Os valores são centralizados em `src/modules/categories/constants/categories.constants.ts` e reutilizados pelo DTO de criação e pelos filtros. A consulta não exige token porque retorna apenas uma lista fixa e não sensível.
 
 ## Autenticação e sessão
 
-A autenticação utiliza JWT do tipo Bearer. O token tem validade configurada de 3.600 segundos (uma hora) e utiliza assinatura HS256.
+A autenticação utiliza JWT Bearer, validade de 3.600 segundos (uma hora) e algoritmo HS256.
 
 Fluxo implementado:
 
-1. O usuário envia e-mail e senha para o endpoint de login.
-2. A API localiza o usuário e verifica a senha com Argon2id.
-3. Após autenticação válida, a API emite um JWT.
-4. O token identifica o usuário pelo `sub` e a sessão pelo `jti`.
-5. O Guard valida a assinatura e a expiração, verifica se a sessão continua ativa no PostgreSQL e carrega os dados atuais do usuário.
-6. O `RolesGuard` verifica o perfil exigido pela rota quando aplicável.
+1. O usuário envia e-mail e senha para `POST /auth/sessions`.
+2. A API normaliza o e-mail, localiza o usuário e verifica a senha com Argon2id.
+3. Após autenticação válida, a API emite JWT com `sub` (ID do usuário) e `jti` (ID da sessão).
+4. Uma sessão é registrada em `AuthSession` com data de expiração.
+5. O `JwtAuthGuard` valida a assinatura, expiração e situação da sessão no PostgreSQL e carrega os dados atuais do usuário.
+6. O `RolesGuard` verifica o perfil exigido pela rota.
+7. O logout marca a sessão atual como revogada; tokens associados a sessões revogadas deixam de ser aceitos.
 
-Para rotas protegidas, enviar o cabeçalho:
+Para rotas protegidas, enviar:
 
 ```http
 Authorization: Bearer <accessToken>
 ```
 
-O endpoint de cadastro retorna uma sessão junto com os dados públicos do usuário. O endpoint de login também retorna `accessToken`, `tokenType`, `expiresIn` e `user`. A resposta não deve expor `passwordHash`.
+O cadastro e o login retornam `accessToken`, `tokenType`, `expiresIn` e os dados públicos do usuário. `passwordHash` nunca deve ser exposto.
 
-> O logout revoga a sessão atual por meio de `AuthSession`; o token revogado deixa de ser aceito nas rotas protegidas.
-
-## Endpoints implementados
+## Base URL e endpoints
 
 Base URL local:
 
@@ -203,32 +272,64 @@ Base URL local:
 http://localhost:3000/api/v1
 ```
 
-Todas as rotas de ocorrências abaixo exigem autenticação Bearer.
+### Resumo das rotas implementadas
 
-| Método   | Endpoint                        | Acesso                             | Finalidade                                                            |
-| -------- | ------------------------------- | ---------------------------------- | --------------------------------------------------------------------- |
-| `POST`   | `/users`                        | Público                            | Cadastrar usuário como `SOLICITANTE` e iniciar sessão.                |
-| `POST`   | `/auth/sessions`                | Público                            | Autenticar e emitir JWT.                                              |
-| `GET`    | `/auth/me`                      | Autenticado                        | Consultar o próprio perfil.                                           |
-| `DELETE` | `/auth/sessions/current`        | Autenticado                        | Revogar a sessão atual.                                               |
-| `POST`   | `/occurrences`                  | `SOLICITANTE`                      | Criar ocorrência e evento inicial de histórico.                       |
-| `GET`    | `/occurrences`                  | `SOLICITANTE`                      | Listar somente as próprias ocorrências.                               |
-| `GET`    | `/occurrences/:id`              | Conforme propriedade/perfil/estado | Consultar detalhes de uma ocorrência.                                 |
-| `GET`    | `/occurrences/:id/history`      | Mesma autorização dos detalhes     | Consultar histórico em ordem cronológica.                             |
-| `POST`   | `/occurrences/:id/assumption`   | `GESTOR`                           | Assumir ocorrência, definir prioridade e responsável.                 |
-| `POST`   | `/occurrences/:id/cancellation` | `GESTOR`                           | Cancelar durante a triagem uma ocorrência pendente e sem responsável. |
-| `PATCH`  | `/occurrences/:id/attendance`   | `GESTOR` responsável atual         | Atualizar atendimento, prioridade, status, solução ou responsável.    |
-| `GET`    | `/admin/occurrences/review`     | `GESTOR`                           | Consultar a fila de ocorrências pendentes sem responsável.            |
-| `GET`    | `/admin/occurrences/mine`       | `GESTOR`                           | Consultar os atendimentos ativos atribuídos ao gestor autenticado.    |
-| `GET`    | `/admin/assignable-users`       | `GESTOR`                           | Consultar gestores disponíveis para atribuição.                       |
+| Método   | Endpoint                              | Acesso                             | Finalidade                                                                               |
+| -------- | ------------------------------------- | ---------------------------------- | ---------------------------------------------------------------------------------------- |
+| `GET`    | `/` (sob o prefixo global)            | Público                            | Rota raiz de verificação básica da aplicação (`Hello World!`).                           |
+| `GET`    | `/categories`                         | Público                            | Consultar categorias e rótulos.                                                          |
+| `POST`   | `/users`                              | Público                            | Cadastrar solicitante e iniciar sessão.                                                  |
+| `POST`   | `/auth/sessions`                      | Público                            | Login e emissão de JWT.                                                                  |
+| `GET`    | `/auth/me`                            | Autenticado                        | Consultar o próprio perfil.                                                              |
+| `DELETE` | `/auth/sessions/current`              | Autenticado                        | Revogar a sessão atual.                                                                  |
+| `POST`   | `/occurrences`                        | `SOLICITANTE`                      | Criar ocorrência.                                                                        |
+| `GET`    | `/occurrences`                        | `SOLICITANTE`                      | Listar ocorrências próprias, com filtros e paginação.                                    |
+| `GET`    | `/occurrences/:id`                    | Conforme propriedade/perfil/estado | Consultar detalhes.                                                                      |
+| `GET`    | `/occurrences/:id/history`            | Mesma autorização dos detalhes     | Consultar histórico cronológico.                                                         |
+| `POST`   | `/occurrences/:id/assumption`         | `GESTOR`                           | Assumir ocorrência e definir prioridade.                                                 |
+| `POST`   | `/occurrences/:id/cancellation`       | `GESTOR`                           | Cancelar durante triagem, se pendente e sem responsável.                                 |
+| `PATCH`  | `/occurrences/:id/attendance`         | Gestor responsável atual           | Atualizar atendimento, transferir, registrar solução/observação ou concluir/cancelar.    |
+| `POST`   | `/occurrences/:occurrenceId/comments` | Solicitante proprietário           | Adicionar comentário a ocorrência não finalizada.                                        |
+| `POST`   | `/occurrences/:id/evaluation`         | Solicitante proprietário           | Avaliar uma ocorrência finalizada, uma única vez.                                        |
+| `GET`    | `/admin/assignable-users`             | `GESTOR`                           | Consultar gestores disponíveis para transferência.                                       |
+| `GET`    | `/admin/occurrences`                  | `GESTOR`                           | Consultar todas as ocorrências, com filtros e paginação.                                 |
+| `GET`    | `/admin/occurrences/review`           | `GESTOR`                           | Consultar fila de triagem, com filtros e paginação.                                      |
+| `GET`    | `/admin/occurrences/mine`             | `GESTOR`                           | Consultar atendimentos ativos atribuídos ao gestor autenticado, com filtros e paginação. |
+| `GET`    | `/admin/occurrences/finished`         | `GESTOR`                           | Consultar ocorrências concluídas/canceladas, com filtros e paginação.                    |
+| `GET`    | `/admin/occurrences/recent`           | `GESTOR`                           | Consultar as 2 ou 10 ocorrências mais recentes.                                          |
+| `GET`    | `/admin/statistics`                   | `GESTOR`                           | Consultar indicadores administrativos.                                                   |
 
-`GET /users` não faz parte da API pública atual. O perfil do usuário autenticado é obtido por `GET /auth/me`. As rotas administrativas ficam sob `/admin`; operações que alteram uma ocorrência específica, como assunção, cancelamento e atendimento, permanecem sob `/occurrences` e são protegidas por Guards e regras de autorização.
+O prefixo `/api/v1` é configurado globalmente em `main.ts`; por isso, os caminhos da tabela são relativos à Base URL.
+
+## Categorias
+
+### Consultar categorias
+
+`GET /api/v1/categories`
+
+Rota pública, sem token. Retorna uma lista com `value` (valor enviado ao criar uma ocorrência) e `label` (texto para exibição na interface).
+
+Exemplo de resposta:
+
+```json
+[
+  { "value": "manutencao", "label": "Manutenção" },
+  { "value": "limpeza", "label": "Limpeza" },
+  { "value": "seguranca", "label": "Segurança" },
+  { "value": "infraestrutura", "label": "Infraestrutura" },
+  { "value": "hidraulica", "label": "Hidráulica" },
+  { "value": "eletrica", "label": "Elétrica" },
+  { "value": "outros", "label": "Outros" }
+]
+```
+
+## Usuários e autenticação
 
 ### Cadastro de usuário
 
 `POST /api/v1/users`
 
-Exemplo de corpo:
+Exemplo:
 
 ```json
 {
@@ -247,6 +348,8 @@ Regras principais:
 - confirmação igual à senha;
 - e-mail único;
 - perfil definido pelo servidor como `SOLICITANTE`.
+
+O cadastro retorna os dados públicos do usuário e uma sessão JWT. Não é possível escolher `GESTOR` pelo cadastro público.
 
 ### Login
 
@@ -280,21 +383,23 @@ Resposta ilustrativa:
 
 `GET /api/v1/auth/me`
 
-Requer `Authorization: Bearer <accessToken>`. Retorna os dados públicos do usuário identificado pelo token e pela sessão ativa.
+Requer `Authorization: Bearer <accessToken>`. Retorna os dados públicos do usuário e da sessão autenticada.
 
 ### Logout
 
 `DELETE /api/v1/auth/sessions/current`
 
-Requer `Authorization: Bearer <accessToken>`. A sessão atual é marcada como revogada; o token revogado deve deixar de ser aceito nas rotas protegidas. Retorno esperado: `204 No Content`.
+Requer token válido. A sessão atual é marcada como revogada em `AuthSession`. Retorno: `204 No Content`.
 
-## Criar uma ocorrência
+## Ocorrências
+
+### Criar uma ocorrência
 
 `POST /api/v1/occurrences`
 
-Requer token de um usuário `SOLICITANTE`.
+Requer token de `SOLICITANTE`.
 
-Exemplo de corpo sem imagem:
+Exemplo sem imagem:
 
 ```json
 {
@@ -305,39 +410,49 @@ Exemplo de corpo sem imagem:
 }
 ```
 
-Categorias aceitas:
-
-- `manutencao`
-- `limpeza`
-- `seguranca`
-- `infraestrutura`
-- `hidraulica`
-- `eletrica`
-- `outros`
-
 Regras principais:
 
-- título entre 5 e 200 caracteres após remoção de espaços externos;
-- descrição entre 10 e 2.000 caracteres após remoção de espaços externos;
-- categoria pertencente à lista permitida;
-- localização não vazia;
-- imagem opcional JPEG, PNG ou WebP, válida e com tamanho decodificado entre 1 byte e 5 MiB;
-- o criador é obtido da sessão autenticada, nunca do corpo enviado pelo cliente;
+- `title`: 5 a 200 caracteres;
+- `description`: 10 a 2.000 caracteres;
+- `category`: um dos valores retornados por `GET /categories`;
+- `location`: texto obrigatório, até 200 caracteres;
+- `photoDataUrl`: opcional, imagem JPEG, PNG ou WebP válida, entre 1 byte e 5 MiB após decodificação;
+- o autor é obtido da sessão autenticada;
 - status inicial `analise_pendente`;
-- prioridade e responsável inicialmente nulos;
-- `evaluated` inicialmente `false`.
+- prioridade e responsável inicialmente `null`;
+- `evaluated` inicialmente `false` e `version` começa em `1`.
 
-A criação da ocorrência e do evento inicial `occurrence_created` acontece na mesma transação Prisma. Se a gravação do evento falhar, a criação da ocorrência também é revertida.
+A criação e o evento inicial `occurrence_created` são gravados na mesma transação.
 
-### Exemplo de resposta
+### Consultar ocorrências próprias
 
-A resposta inclui os campos da ocorrência e o evento inicial em `history`. O evento contém `authorSnapshot` com nome e perfil do autor no momento da criação, além de `metadata.initialStatus`.
+`GET /api/v1/occurrences`
 
-## Assumir uma ocorrência
+Requer token de `SOLICITANTE`. O backend filtra por `createdById` igual ao usuário autenticado e retorna objeto paginado. Os parâmetros estão descritos em [Filtros e paginação](#filtros-e-paginação).
+
+### Consultar detalhes
+
+`GET /api/v1/occurrences/:id`
+
+- `SOLICITANTE`: só pode consultar uma ocorrência própria.
+- `GESTOR`: pode consultar ocorrência pendente sem responsável, atendimento ativo atribuído a si ou ocorrência finalizada.
+- Um gestor não responsável não pode consultar como atendimento próprio uma ocorrência ativa atribuída a outro gestor.
+
+Para solicitante que tenta consultar ocorrência de terceiro, o service retorna `404 Not Found`, evitando revelar a existência do registro.
+
+### Consultar histórico
+
+`GET /api/v1/occurrences/:id/history`
+
+Aplica as mesmas regras de autorização dos detalhes. Retorna os eventos em ordem crescente de `timestamp`, com `id` crescente para desempate. Inclui eventos `comment_added`, `evaluated` e `observation_updated`.
+
+## Atendimento administrativo
+
+### Assumir uma ocorrência
 
 `POST /api/v1/occurrences/:id/assumption`
 
-Requer token de um usuário `GESTOR`.
+Requer token de `GESTOR`.
 
 Exemplo:
 
@@ -351,17 +466,18 @@ Regras:
 
 - a ocorrência precisa estar em `analise_pendente` e sem responsável;
 - o gestor autenticado passa a ser o responsável; o cliente não envia o ID do responsável;
-- a prioridade informada é definida e o status muda para `em_analise`;
-- a operação atualiza a ocorrência e grava os eventos `priority_changed`, `assignee_assigned` e `status_changed` na mesma transação;
-- a atualização condicional no banco evita que dois gestores assumam a mesma ocorrência simultaneamente.
+- a prioridade é definida e o status muda para `em_analise`;
+- a versão é incrementada;
+- são criados os eventos `priority_changed`, `assignee_assigned` e `status_changed` na mesma transação;
+- a atualização condicional no banco impede que dois gestores assumam a mesma ocorrência.
 
-A tentativa de assumir uma ocorrência que já foi assumida ou não está mais disponível deve resultar em `409 Conflict`.
+Se a ocorrência não estiver mais disponível para assunção, a API retorna `409 Conflict`.
 
-## Cancelar durante a triagem
+### Cancelar durante a triagem
 
 `POST /api/v1/occurrences/:id/cancellation`
 
-Requer token de um usuário `GESTOR`. **Qualquer gestor pode executar esta operação**, pois a ocorrência ainda não tem responsável atribuído.
+Requer token de `GESTOR`. **Qualquer gestor pode cancelar por esta rota**, porque a ocorrência ainda está pendente e não possui responsável.
 
 Exemplo:
 
@@ -373,26 +489,21 @@ Exemplo:
 
 Regras:
 
-- somente uma ocorrência em `analise_pendente` e com `responsableId: null` pode ser cancelada por esta rota;
-- `cancellationReason` é obrigatório, deve conter texto após o `trim` e aceita até 500 caracteres;
-- a operação altera o status para `cancelado`, preenche `finishedAt` e incrementa `version`;
-- não define responsável, prioridade ou solução;
-- registra um evento `status_changed` com `previousStatus`, `newStatus` e `reason` nos metadados;
-- a atualização da ocorrência e a gravação do histórico devem ocorrer na mesma transação.
+- somente status `analise_pendente` com `responsableId: null`;
+- motivo obrigatório, não vazio após `trim`, até 500 caracteres;
+- status passa para `cancelado`;
+- `finishedAt` é preenchido e `version` é incrementada;
+- não define prioridade, responsável ou solução;
+- registra evento `status_changed` com `previousStatus`, `newStatus` e `reason` nos metadados;
+- atualização e histórico são realizados na mesma transação.
 
-Respostas esperadas:
+Como é um `POST` sem `@HttpCode` explícito, a resposta de sucesso padrão do NestJS é `201 Created`.
 
-- `201 Created`: cancelamento realizado (comportamento padrão de um método `POST` NestJS, caso o controller não sobrescreva o código com `@HttpCode`);
-- `400 Bad Request`: motivo ausente, vazio ou inválido;
-- `403 Forbidden`: perfil diferente de `GESTOR`;
-- `404 Not Found`: ocorrência inexistente;
-- `409 Conflict`: ocorrência já assumida, finalizada ou fora do estado permitido.
-
-## Atualizar um atendimento
+### Atualizar um atendimento
 
 `PATCH /api/v1/occurrences/:id/attendance`
 
-Requer token do **GESTOR que atualmente está atribuído à ocorrência**. Um outro gestor recebe `403 Forbidden`; conhecer o ID da ocorrência não concede permissão para alterar o atendimento.
+Requer token do **GESTOR atualmente responsável pela ocorrência**. Um gestor diferente recebe `403 Forbidden`.
 
 Exemplo — iniciar o atendimento:
 
@@ -403,17 +514,17 @@ Exemplo — iniciar o atendimento:
 }
 ```
 
-Exemplo — atualizar prioridade e solução (após iniciar o atendimento na versão 2):
+Exemplo — registrar solução e observação:
 
 ```json
 {
   "version": 3,
-  "priority": "critica",
-  "solutionApplied": "Reparo da tubulação iniciado."
+  "solutionApplied": "Reparo da tubulação iniciado.",
+  "observation": "Vistoria inicial realizada. Aguardando a peça de reposição."
 }
 ```
 
-Exemplo — transferir para outro gestor (após a atualização anterior, agora na versão 4):
+Exemplo — transferir para outro gestor:
 
 ```json
 {
@@ -422,186 +533,280 @@ Exemplo — transferir para outro gestor (após a atualização anterior, agora 
 }
 ```
 
-Exemplo — concluir (após a transferência, agora na versão 5):
+Exemplo — concluir:
 
 ```json
 {
   "version": 5,
-  "status": "concluido",
-  "solutionApplied": "Vazamento corrigido e área liberada."
+  "status": "concluido"
 }
 ```
 
-Exemplo alternativo — cancelar durante o atendimento. Use a versão atual da ocorrência; este exemplo representa um fluxo alternativo à conclusão:
-
-```json
-{
-  "version": 3,
-  "status": "cancelado",
-  "cancellationReason": "Não foi possível executar o serviço por impedimento técnico."
-}
-```
+Os números de versão são ilustrativos. O cliente deve sempre enviar a versão atual retornada pela API.
 
 Campos aceitos:
 
-| Campo                | Obrigatório | Regra                                                                       |
-| -------------------- | ----------- | --------------------------------------------------------------------------- |
-| `version`            | Sim         | Versão conhecida pelo cliente; deve ser a versão atual da ocorrência.       |
-| `responsable`        | Não         | ID de outro usuário existente com perfil `GESTOR`; realiza a transferência. |
-| `priority`           | Não         | Uma das prioridades: `baixa`, `media`, `alta` ou `critica`.                 |
-| `status`             | Não         | Somente transições permitidas pelo fluxo.                                   |
-| `solutionApplied`    | Não         | Texto de até 5.000 caracteres.                                              |
-| `cancellationReason` | Condicional | Obrigatório quando o novo status for `cancelado`; até 500 caracteres.       |
+| Campo                | Obrigatório | Regra                                                                                                      |
+| -------------------- | ----------- | ---------------------------------------------------------------------------------------------------------- |
+| `version`            | Sim         | Versão conhecida pelo cliente; precisa corresponder à versão atual.                                        |
+| `responsable`        | Não         | ID de outro usuário existente com perfil `GESTOR`; transfere a responsabilidade.                           |
+| `priority`           | Não         | `baixa`, `media`, `alta` ou `critica`.                                                                     |
+| `status`             | Não         | Somente transições permitidas.                                                                             |
+| `solutionApplied`    | Não         | Texto de até 5.000 caracteres.                                                                             |
+| `cancellationReason` | Condicional | Obrigatório ao mudar o status para `cancelado`; até 500 caracteres.                                        |
+| `observation`        | Não         | Observação atual do atendimento, até 1.000 caracteres. String vazia após `trim` remove a observação atual. |
 
-Transições permitidas nesta operação:
+Transições permitidas:
 
 | Status atual     | Próximos status permitidos      |
 | ---------------- | ------------------------------- |
 | `em_analise`     | `em_atendimento` ou `cancelado` |
 | `em_atendimento` | `concluido` ou `cancelado`      |
 
-Não são permitidos saltos, retrocessos, repetição de transição ou alteração de ocorrências finalizadas. A solução não é obrigatória para concluir uma ocorrência.
+Regras adicionais:
 
-Quando há transferência, o novo responsável precisa existir e possuir perfil `GESTOR`. Após a transferência, o gestor anterior deixa de poder alterar aquele atendimento; o novo responsável passa a encontrá-lo em sua lista de atendimentos.
+- somente o gestor responsável atual pode modificar o atendimento;
+- o novo responsável precisa existir e ter perfil `GESTOR`;
+- após transferência, o gestor anterior perde a permissão de alterar aquele atendimento;
+- ocorrências finalizadas não podem ser modificadas;
+- a solução não é obrigatória para concluir;
+- alterações sem mudança efetiva não geram evento nem incrementam `version`;
+- quando a ocorrência é finalizada, `finishedAt` recebe a data/hora da finalização;
+- a atualização e os eventos correspondentes são gravados na mesma transação.
 
-A cada mudança efetiva é criado o evento de histórico correspondente (`priority_changed`, `assignee_changed`, `solution_updated` e/ou `status_changed`). Enviar novamente um valor igual ao que já está salvo não deve gerar evento nem incrementar a versão se nenhuma alteração efetiva ocorrer.
+O controle otimista de concorrência utiliza `version` na atualização condicional. Se uma operação tiver alterado a ocorrência depois da leitura do cliente, a tentativa com versão antiga retorna `409 Conflict`.
 
-O controle de concorrência usa `version`: se outra operação alterar a ocorrência após o cliente ter consultado seus dados, a atualização baseada em uma versão antiga deve retornar `409 Conflict`. A alteração da ocorrência e seus eventos são feitos em uma única transação.
+Eventos gerados conforme a alteração: `priority_changed`, `assignee_changed`, `solution_updated`, `observation_updated` e/ou `status_changed`.
 
-A resposta implementada pelo service possui a forma geral:
+A resposta possui a forma geral:
 
 ```json
 {
   "occurrence": {
-    "id": 1,
+    "id": 3,
     "status": "em_atendimento",
-    "version": 3
+    "version": 4
   },
   "changed": true,
   "history": []
 }
 ```
 
-O exemplo é ilustrativo: `occurrence` contém os dados retornados pelo Prisma e `history` contém os eventos gerados naquela operação.
+## Comentários e avaliações
 
-> **Observação ainda pendente:** o campo `observation` aparece na regra de negócio mais recente, mas não está incluído no DTO/armazenamento descrito nesta versão. Como a API utiliza validação estrita (`forbidNonWhitelisted`), enviar `observation` atualmente é rejeitado como campo não permitido; não será persistido. A equipe ainda precisa decidir se a observação será armazenada no histórico, em campo próprio ou em uma entidade separada.
+### Adicionar comentário
 
-## Consultas administrativas
+`POST /api/v1/occurrences/:occurrenceId/comments`
 
-As consultas administrativas exigem token de `GESTOR`:
+Requer token de `SOLICITANTE` proprietário da ocorrência.
+
+Exemplo:
+
+```json
+{
+  "comment": "O vazamento ainda continua próximo à pia."
+}
+```
+
+Regras:
+
+- somente o solicitante que criou a ocorrência pode comentar;
+- comentário obrigatório, de 1 a 1.000 caracteres após `trim`;
+- não permite comentários em ocorrências `concluido` ou `cancelado`;
+- o texto é registrado em `HistoryEvent.metadata.comment`;
+- cria o evento `comment_added`, com snapshot do autor;
+- o endpoint retorna `201 Created`.
+
+Os comentários não são armazenados em tabela independente. Eles fazem parte da linha do tempo consultada em `GET /occurrences/:id/history`.
+
+### Avaliar ocorrência
+
+`POST /api/v1/occurrences/:id/evaluation`
+
+Requer token de `SOLICITANTE` proprietário da ocorrência.
+
+Exemplo:
+
+```json
+{
+  "rating": 5,
+  "comment": "O problema foi resolvido e o atendimento foi satisfatório."
+}
+```
+
+Regras:
+
+- somente o solicitante proprietário pode avaliar;
+- a ocorrência precisa estar em `concluido` ou `cancelado`;
+- `rating` é obrigatório, inteiro de 1 a 5;
+- `comment` é opcional, até 1.000 caracteres;
+- cada ocorrência pode ser avaliada uma única vez;
+- atualiza `evaluated`, `rating` e `evaluationComment` na tabela `Occurrence`;
+- incrementa `version`;
+- registra o evento `evaluated` na mesma transação;
+- retorna `200 OK` (o controller define `@HttpCode(HttpStatus.OK)`).
+
+Uma segunda tentativa de avaliação retorna `409 Conflict`.
+
+## Consultas administrativas e paginação
+
+As rotas administrativas exigem token de `GESTOR`.
 
 ### Fila de triagem
 
 `GET /api/v1/admin/occurrences/review`
 
-Retorna ocorrências com status `analise_pendente` e sem responsável. Filtros disponíveis atualmente:
-
-| Parâmetro  | Descrição                     | Valores                             |
-| ---------- | ----------------------------- | ----------------------------------- |
-| `search`   | Busca por texto/identificador | Até 200 caracteres                  |
-| `priority` | Prioridade                    | `baixa`, `media`, `alta`, `critica` |
-| `period`   | Dias desde a criação          | `3`, `7`, `15`                      |
+Retorna ocorrências `analise_pendente` e sem responsável. Aceita filtros de prioridade, categoria, período, busca e paginação.
 
 ### Meus atendimentos
 
 `GET /api/v1/admin/occurrences/mine`
 
-Retorna ocorrências ativas atribuídas ao gestor autenticado. Filtros disponíveis atualmente:
+Retorna ocorrências ativas (`em_analise` ou `em_atendimento`) atribuídas ao gestor autenticado. O ID do gestor é obtido do token, não de query string. Aceita filtros de status, prioridade, categoria, período, busca e paginação.
 
-| Parâmetro  | Descrição                     | Valores                             |
-| ---------- | ----------------------------- | ----------------------------------- |
-| `search`   | Busca por texto/identificador | Até 200 caracteres                  |
-| `status`   | Status                        | `em_analise`, `em_atendimento`      |
-| `priority` | Prioridade                    | `baixa`, `media`, `alta`, `critica` |
-| `period`   | Dias desde a criação          | `7`, `30`, `90`                     |
+### Todas as ocorrências
+
+`GET /api/v1/admin/occurrences`
+
+Retorna ocorrências de todos os status, com filtros e paginação.
+
+### Ocorrências finalizadas
+
+`GET /api/v1/admin/occurrences/finished`
+
+Retorna ocorrências `concluido` e `cancelado`. Aceita filtro opcional de status final, prioridade, categoria, período, busca e paginação. O período é calculado com base em `finishedAt`. A consulta também inclui os dados básicos do responsável para exibição e pesquisa por nome/ID.
+
+### Ocorrências recentes
+
+`GET /api/v1/admin/occurrences/recent?limit=2`
+
+Retorna as ocorrências mais recentes, ordenadas por `createdAt` decrescente. O parâmetro `limit` aceita `2` ou `10` e, quando omitido, assume `10`. Essa rota retorna um array, não um objeto paginado.
 
 ### Gestores disponíveis para transferência
 
 `GET /api/v1/admin/assignable-users`
 
-Retorna usuários com perfil `GESTOR`, para que o frontend apresente opções de atribuição. A autorização e a validação do gestor escolhido são realizadas novamente pelo backend na atualização do atendimento.
+Retorna usuários com perfil `GESTOR`, ordenados pelo nome. O backend valida novamente o perfil do usuário escolhido na transferência.
 
-> As consultas administrativas ainda não possuem paginação nesta versão. As rotas de listagem geral, ocorrências finalizadas e dashboard/statísticas continuam pendentes.
+### Filtros e paginação
 
-## Consultar ocorrências e histórico
+As listagens paginadas aceitam os seguintes parâmetros, quando aplicáveis à rota:
 
-### Listar ocorrências próprias
+| Parâmetro  | Regra                                     |
+| ---------- | ----------------------------------------- |
+| `page`     | Número inteiro a partir de 1; padrão `1`. |
+| `pageSize` | Número inteiro de 1 a 50; padrão `10`.    |
+| `search`   | Texto de até 200 caracteres.              |
+| `status`   | Status aceito pela rota.                  |
+| `priority` | `baixa`, `media`, `alta` ou `critica`.    |
+| `category` | Um dos valores de categoria disponíveis.  |
+| `period`   | Número inteiro positivo de dias.          |
 
-`GET /api/v1/occurrences`
+Os filtros são combinados. A busca é parcial e normaliza maiúsculas/minúsculas, acentos e espaços. Reconhece identificadores em formatos como `3`, `OCC-3`, `ocorrencia 3`, `chamado 3`, `protocolo 3` e `registro 3`. Nas ocorrências finalizadas, também considera nome e ID do responsável.
 
-Requer token de `SOLICITANTE`. A consulta é filtrada no backend por `createdById` igual ao ID do usuário autenticado. Não depende de filtragem no frontend.
-
-### Consultar uma ocorrência
-
-`GET /api/v1/occurrences/:id`
-
-- `SOLICITANTE`: só pode consultar uma ocorrência própria.
-- `GESTOR`: pode consultar ocorrências pendentes sem responsável, atendimentos ativos atribuídos a si e ocorrências finalizadas, conforme as regras do domínio implementadas.
-
-Uma ocorrência indisponível para o solicitante é respondida como `404 Not Found`, evitando revelar a existência de registros de terceiros.
-
-### Consultar histórico
-
-`GET /api/v1/occurrences/:id/history`
-
-Aplica as mesmas regras de autorização da consulta de detalhes. Os eventos são retornados em ordem crescente de `timestamp`, usando `id` crescente para desempatar registros com o mesmo timestamp.
-
-## Filtros da listagem
-
-`GET /api/v1/occurrences` aceita os seguintes parâmetros opcionais:
-
-| Parâmetro  | Descrição                                       | Exemplos                             |
-| ---------- | ----------------------------------------------- | ------------------------------------ |
-| `search`   | Busca por texto ou identificador da ocorrência. | `search=cozinha`, `search=OCC-1`     |
-| `status`   | Filtra por status exato.                        | `status=analise_pendente`            |
-| `priority` | Filtra por prioridade exata.                    | `priority=alta`                      |
-| `period`   | Filtra por período em dias.                     | `period=7`, `period=30`, `period=90` |
+O período usa `createdAt` nas listagens comuns e `finishedAt` na listagem de finalizadas.
 
 Exemplo:
 
 ```text
-GET /api/v1/occurrences?status=analise_pendente&period=7
+GET /api/v1/admin/occurrences?status=em_atendimento&priority=alta&category=hidraulica&page=1&pageSize=10
 ```
 
-Os filtros são combinados. A busca normaliza letras minúsculas, acentos e espaços; o identificador pode ser reconhecido em formatos como `2`, `OCC-2` ou `ocorrencia 2`.
+Formato de resposta paginada:
 
-Não há paginação implementada/contratada nesta etapa.
+```json
+{
+  "items": [],
+  "page": 1,
+  "pageSize": 10,
+  "total": 0,
+  "totalPages": 1
+}
+```
+
+**Nota de implementação:** no código atual, os filtros estruturais são aplicados pelo Prisma; a pesquisa textual é feita em memória, depois da consulta, e a paginação ocorre após a pesquisa. Isso preserva a busca sem acentos e por identificadores no conjunto retornado, mas pode consumir mais memória em bases grandes. A otimização futura é mover a pesquisa e a paginação para o PostgreSQL.
+
+## Dashboard e estatísticas
+
+`GET /api/v1/admin/statistics`
+
+Requer token de `GESTOR`. Os indicadores são calculados por consultas agregadas do Prisma/PostgreSQL; não existe tabela de dashboard nem armazenamento duplicado de estatísticas.
+
+Resposta:
+
+```json
+{
+  "total": 3,
+  "open": 1,
+  "byStatus": {
+    "analise_pendente": 0,
+    "em_analise": 1,
+    "em_atendimento": 0,
+    "concluido": 1,
+    "cancelado": 1
+  },
+  "byPriority": {
+    "baixa": 0,
+    "media": 0,
+    "alta": 2,
+    "critica": 0
+  },
+  "evaluated": 1,
+  "completionRate": 33,
+  "averageRating": "5.0"
+}
+```
+
+Os números do exemplo são ilustrativos. Definições:
+
+- `total`: total de ocorrências;
+- `open`: pendentes + em análise (`analise_pendente` + `em_analise`);
+- `byStatus`: quantidade em cada um dos cinco status, incluindo zeros;
+- `byPriority`: quantidade em cada prioridade; ocorrências com prioridade `null` não entram na distribuição;
+- `evaluated`: quantidade com `evaluated: true`;
+- `completionRate`: `Math.round(concluidas / total * 100)`; retorna `0` quando `total` é zero;
+- `averageRating`: média das notas existentes, como string com uma casa decimal; retorna `"0.0"` quando não há avaliações.
+
+A taxa de conclusão utiliza todas as ocorrências no denominador, inclusive canceladas. O campo `open` não inclui `em_atendimento`, seguindo a fórmula definida para o indicador.
 
 ## Histórico e auditoria
 
-Os tipos de evento previstos no domínio são:
+O histórico é uma trilha de auditoria associada a cada ocorrência. Os eventos são inseridos durante operações de negócio e não possuem rotas de edição ou exclusão.
 
-| Tipo                 | Quando é registrado                 |
-| -------------------- | ----------------------------------- |
-| `occurrence_created` | Criação da ocorrência.              |
-| `status_changed`     | Alteração de status.                |
-| `priority_changed`   | Alteração efetiva de prioridade.    |
-| `assignee_assigned`  | Primeira atribuição de responsável. |
-| `assignee_changed`   | Troca de responsável.               |
-| `solution_updated`   | Alteração da solução aplicada.      |
-| `comment_added`      | Inclusão de comentário.             |
-| `evaluated`          | Registro de avaliação.              |
+Tipos atuais:
 
-Os eventos `occurrence_created`, `priority_changed`, `assignee_assigned` e `status_changed` fazem parte dos fluxos de criação, assunção e cancelamento. O fluxo de atendimento também registra `priority_changed`, `assignee_changed`, `solution_updated` e `status_changed` para alterações efetivas. `comment_added` e `evaluated` permanecem associados às funcionalidades de comentários e avaliações, ainda pendentes.
+| Tipo                  | Quando é registrado                                |
+| --------------------- | -------------------------------------------------- |
+| `occurrence_created`  | Criação da ocorrência.                             |
+| `status_changed`      | Mudança de status, incluindo cancelamentos.        |
+| `priority_changed`    | Alteração efetiva de prioridade.                   |
+| `assignee_assigned`   | Primeira atribuição de gestor.                     |
+| `assignee_changed`    | Transferência de responsabilidade.                 |
+| `solution_updated`    | Alteração efetiva da solução aplicada.             |
+| `observation_updated` | Alteração ou remoção da observação administrativa. |
+| `comment_added`       | Inclusão de comentário do solicitante.             |
+| `evaluated`           | Registro da avaliação do solicitante.              |
 
-O histórico preserva snapshots de autor e, quando aplicável, snapshots dos responsáveis. O estado atual da ocorrência é armazenado em `Occurrence`; o histórico registra as mudanças realizadas.
+Cada evento contém autor, snapshot do nome e perfil, timestamp, descrição e metadados específicos. A resposta de histórico expõe o snapshot como `authorSnapshot`.
+
+As operações críticas gravam alteração da ocorrência e evento correspondente na mesma transação Prisma. Uma mudança sem efeito não deve criar evento. O campo `version` é incrementado nas alterações efetivas previstas para controle otimista de concorrência.
 
 ## Respostas e erros HTTP
 
-Os principais códigos utilizados ou previstos nos fluxos atuais são:
+Os códigos mais utilizados pelas rotas e regras atuais:
 
-| Código | Significado  | Exemplos                                                             |
-| ------ | ------------ | -------------------------------------------------------------------- |
-| `200`  | OK           | Login e consultas bem-sucedidas.                                     |
-| `201`  | Created      | Cadastro e criação de ocorrência.                                    |
-| `204`  | No Content   | Logout concluído.                                                    |
-| `400`  | Bad Request  | DTO inválido, ID malformado ou senha e confirmação diferentes.       |
-| `401`  | Unauthorized | Token ausente, inválido, expirado/revogado ou credenciais inválidas. |
-| `403`  | Forbidden    | Usuário autenticado sem perfil exigido.                              |
-| `404`  | Not Found    | Recurso inexistente ou indisponível para aquele usuário.             |
-| `409`  | Conflict     | E-mail duplicado, transição inválida ou versão desatualizada.        |
+| Código | Significado  | Exemplos                                                                                   |
+| ------ | ------------ | ------------------------------------------------------------------------------------------ |
+| `200`  | OK           | Login, consultas, atualização de atendimento e avaliação.                                  |
+| `201`  | Created      | Cadastro, criação de ocorrência, comentário e operações `POST` sem código sobrescrito.     |
+| `204`  | No Content   | Logout.                                                                                    |
+| `400`  | Bad Request  | DTO inválido, ID inválido, senha e confirmação diferentes ou motivo ausente.               |
+| `401`  | Unauthorized | Token ausente, inválido, expirado/revogado ou credenciais inválidas.                       |
+| `403`  | Forbidden    | Usuário autenticado sem permissão ou gestor que não é responsável pelo atendimento.        |
+| `404`  | Not Found    | Recurso inexistente; em alguns acessos de solicitante, também oculta recurso de terceiros. |
+| `409`  | Conflict     | Ocorrência indisponível, transição inválida, avaliação duplicada ou versão desatualizada.  |
 
-O NestJS fornece respostas de erro para as exceções HTTP lançadas pelos serviços, Guards e pipes. Um envelope de erro padronizado deverá ser consolidado na etapa de documentação/integração.
+O NestJS utiliza as exceções HTTP padrão. Um envelope de erro unificado com código de domínio e detalhes por campo ainda deve ser consolidado se for exigido pelo contrato final de integração.
 
 ## Configuração local
 
@@ -622,22 +827,20 @@ npm ci
 
 ### Configurar variáveis de ambiente
 
-Copie `.env.example` para `.env` e preencha os valores locais. Não versionar o arquivo `.env` e não compartilhar segredos reais.
+Copie `.env.example` para `.env` e ajuste os valores para o ambiente local. Não versione `.env` e não compartilhe segredos reais.
 
-Variáveis utilizadas:
+| Variável              | Finalidade                                                     |
+| --------------------- | -------------------------------------------------------------- |
+| `POSTGRES_USER`       | Usuário do PostgreSQL.                                         |
+| `POSTGRES_PASSWORD`   | Senha do PostgreSQL.                                           |
+| `POSTGRES_DB`         | Nome do banco.                                                 |
+| `POSTGRES_PORT`       | Porta local publicada pelo Docker (padrão `5432`).             |
+| `PORT`                | Porta da API (padrão `3000`).                                  |
+| `JWT_SECRET`          | Segredo forte para assinar/verificar JWT.                      |
+| `DATABASE_URL`        | Conexão usada pela aplicação no computador host (`localhost`). |
+| `DATABASE_URL_DOCKER` | Conexão usada pelos containers (host `db`).                    |
 
-| Variável              | Finalidade                                                                               |
-| --------------------- | ---------------------------------------------------------------------------------------- |
-| `POSTGRES_USER`       | Usuário do PostgreSQL.                                                                   |
-| `POSTGRES_PASSWORD`   | Senha do PostgreSQL.                                                                     |
-| `POSTGRES_DB`         | Nome do banco.                                                                           |
-| `POSTGRES_PORT`       | Porta local publicada pelo Docker (padrão `5432`).                                       |
-| `PORT`                | Porta local da API (padrão `3000`).                                                      |
-| `JWT_SECRET`          | Segredo usado para assinar/verificar JWT. Deve ser aleatório e forte.                    |
-| `DATABASE_URL`        | Conexão usada pela aplicação executada fora do Docker, normalmente com host `localhost`. |
-| `DATABASE_URL_DOCKER` | Conexão usada pelos containers, com host `db`.                                           |
-
-Exemplo ilustrativo de formato (substitua usuário, senha e banco pelos valores do seu `.env`):
+Exemplo ilustrativo:
 
 ```env
 POSTGRES_USER=resolve_ai
@@ -650,7 +853,7 @@ DATABASE_URL=postgresql://resolve_ai:SENHA@localhost:5432/resolve_ai?schema=publ
 DATABASE_URL_DOCKER=postgresql://resolve_ai:SENHA@db:5432/resolve_ai?schema=public
 ```
 
-Não use literalmente `SENHA` no URL: substitua pela senha configurada e faça o escape de caracteres especiais quando necessário.
+Substitua `SENHA` pela senha definida e faça o escape de caracteres especiais no URL quando necessário. Nunca use os valores ilustrativos em produção.
 
 ### Executar localmente
 
@@ -658,7 +861,7 @@ Não use literalmente `SENHA` no URL: substitua pela senha configurada e faça o
 npm run start:dev
 ```
 
-A API usa o prefixo global `/api/v1`; a URL local é `http://localhost:3000/api/v1`.
+A API fica disponível em `http://localhost:3000/api/v1`.
 
 ## Execução com Docker
 
@@ -670,7 +873,7 @@ O Docker Compose possui três serviços:
 | `migrate` | Executa `prisma migrate deploy` e encerra quando termina. |
 | `api`     | Executa a aplicação NestJS compilada.                     |
 
-Iniciar ou reconstruir os serviços:
+Iniciar ou reconstruir:
 
 ```bash
 docker compose up -d --build
@@ -682,25 +885,27 @@ Conferir estado:
 docker compose ps -a
 ```
 
-Ver logs da API:
+Ver logs:
 
 ```bash
 docker compose logs --tail=100 api
-```
-
-Ver logs do PostgreSQL:
-
-```bash
 docker compose logs --tail=100 db
 ```
 
-O serviço `migrate` deve terminar com `Exited (0)` após aplicar as migrations; não precisa permanecer em execução. O banco deve ficar `healthy` e a API deve ficar `healthy`.
+O serviço `migrate` deve terminar com `Exited (0)` após aplicar as migrations. O banco e a API devem ficar `healthy` conforme os healthchecks do Compose.
 
-> Evite `docker compose down -v` em ambientes com dados que precisam ser preservados: a opção `-v` remove os volumes do Compose, incluindo o volume persistente do PostgreSQL.
+> Evite `docker compose down -v` quando precisar preservar os dados: `-v` remove os volumes do Compose, incluindo o volume persistente do PostgreSQL.
 
-## Prisma e banco de dados
+## Prisma e migrations
 
-O schema principal fica em `prisma/schema.prisma`. O Prisma Client é gerado em `src/generated/prisma`; os arquivos gerados não devem ser editados manualmente.
+O schema está em `prisma/schema.prisma`. O Prisma Client é gerado em `src/generated/prisma`; os arquivos gerados não devem ser editados manualmente.
+
+Migrations atualmente presentes no repositório:
+
+- `20261218015826_init` — estrutura inicial;
+- `20261221003123_add_auth_sessions` — sessões de autenticação;
+- `20261224204206_add_occurrence_attendance_fields` — campos e índices para atendimento;
+- `20261226213036_add_occurrence_observation` — campo `observation` e evento `observation_updated`.
 
 Comandos úteis:
 
@@ -724,14 +929,36 @@ npm run db:migrate:deploy
 npx prisma migrate status
 ```
 
-As migrations versionadas ficam em `prisma/migrations/`. Em Docker, o serviço `migrate` aplica as migrations antes de iniciar a API.
+Ao alterar `schema.prisma`, valide o schema, crie uma migration em desenvolvimento e gere novamente o Prisma Client. Em ambiente compartilhado/implantação, aplique migrations versionadas com `db:migrate:deploy`; não crie migrations independentes para a mesma alteração em cada máquina.
 
-## Testes
+## Provisionamento de gestor
 
-O projeto utiliza Vitest. Comandos disponíveis no `package.json`:
+O cadastro público sempre cria `SOLICITANTE`. Para provisionar um gestor, o repositório contém o script `scripts/provision-gestor.ts`, executado pelo comando `npm run db:provision-gestor`.
+
+O usuário precisa existir previamente. O script procura o e-mail informado e só altera o perfil quando `PROVISION_GESTOR_CONFIRM=YES` estiver definido. Ele utiliza a `DATABASE_URL` do ambiente atual; confira cuidadosamente essa variável antes de executar.
+
+Exemplo no PowerShell:
+
+```powershell
+$env:GESTOR_EMAIL = "gestor@example.com"
+$env:PROVISION_GESTOR_CONFIRM = "YES"
+npm run db:provision-gestor
+```
+
+Exemplo em bash:
 
 ```bash
-# Executar testes
+GESTOR_EMAIL="gestor@example.com" PROVISION_GESTOR_CONFIRM="YES" npm run db:provision-gestor
+```
+
+Esse procedimento é administrativo e não deve ser exposto como rota pública.
+
+## Testes automatizados
+
+O projeto utiliza Vitest. Scripts disponíveis:
+
+```bash
+# Executar testes unitários
 npm test
 
 # Executar em modo watch
@@ -740,45 +967,98 @@ npm run test:watch
 # Executar com cobertura
 npm run test:cov
 
-# Executar testes E2E (quando configurados)
+# Executar testes e2e
 npm run test:e2e
 
 # Compilar o projeto
 npm run build
+
+# Executar lint
+npm run lint
 ```
 
-Os fluxos já exercitados manualmente durante o desenvolvimento incluem cadastro/login, consulta de `/auth/me`, criação de ocorrência, consultas administrativas e assunção de ocorrência. Os endpoints de cancelamento durante a triagem e atualização de atendimento foram adicionados mais recentemente; a validação manual completa de cenários positivos, autorização, transições e concorrência ainda precisa ser concluída. A cobertura automatizada também precisa ser ampliada.
+### Testes unitários existentes
 
-## Próximas etapas
+Os testes unitários ficam próximos aos módulos em `src/`:
 
-Os itens abaixo fazem parte do escopo planejado e não devem ser considerados endpoints concluídos até serem implementados e testados:
+| Arquivo                                               | Quantidade | Cobertura principal                                                                                       |
+| ----------------------------------------------------- | ---------: | --------------------------------------------------------------------------------------------------------- |
+| `src/app.controller.spec.ts`                          |          1 | Resposta do controller raiz.                                                                              |
+| `src/modules/dashboard/dashboard.service.spec.ts`     |          2 | Cálculo dos indicadores e cenário sem ocorrências.                                                        |
+| `src/modules/evaluations/evaluations.service.spec.ts` |          4 | Avaliação válida, propriedade, status ativo e avaliação duplicada.                                        |
+| `src/modules/comments/comments.service.spec.ts`       |          5 | Comentário válido, perfil, propriedade, ocorrência finalizada e inexistente.                              |
+| `src/modules/occurrences/occurrences.service.spec.ts` |          8 | Autorização do responsável, versão antiga, transição inválida, ausência de mudança e conflitos simulados. |
+| **Total reportado**                                   |     **20** | **5 arquivos de teste.**                                                                                  |
 
-- implementar comentários do solicitante e avaliação de ocorrências finalizadas;
-- implementar listagem administrativa geral e listagem de ocorrências finalizadas;
-- implementar dashboard e estatísticas administrativas;
-- definir e implementar a persistência do campo `observation` do atendimento;
-- implementar paginação e completar os filtros das listagens conforme contrato atualizado;
-- ampliar testes unitários, de integração e E2E para autorização, transições, concorrência e histórico;
-- consolidar documentação OpenAPI/Swagger e contrato final com Web/Mobile;
-- revisar armazenamento e transporte de imagens/anexos e o módulo de anexos.
+Os testes de services utilizam mocks do Prisma. Eles verificam o comportamento do código e o tratamento de conflitos simulados, mas não substituem uma execução concorrente contra PostgreSQL real.
 
-## Regras importantes para integração
+### Teste e2e existente
 
-- O frontend não escolhe `createdById`, `authorId` ou `role` privilegiado.
-- O backend identifica o usuário pela sessão autenticada.
+O arquivo `test/app.e2e-spec.ts` possui 1 teste e2e da rota raiz (`GET /`) na aplicação de teste criada diretamente pelo `TestingModule`. Esse teste não executa o bootstrap de `main.ts`, portanto não aplica o prefixo global `/api/v1`; na execução normal da API, a rota raiz fica disponível em `GET /api/v1/`. A configuração e o comando e2e existem, mas ainda não há cobertura e2e completa de autenticação, autorização e fluxos de ocorrência.
+
+### Validações reportadas durante o desenvolvimento
+
+Em 26/12/2026, foram reportados:
+
+- `npm run build`: concluído sem erros;
+- `npm test`: 20 testes aprovados em 5 arquivos;
+- `npm run test:e2e`: 1 teste aprovado.
+
+Esses resultados representam a execução informada durante o desenvolvimento. Reexecute os comandos após atualizar ou clonar o repositório para validar o ambiente local.
+
+## Estado atual e próximas etapas
+
+### Implementado no código atual
+
+- autenticação JWT, cadastro, consulta do perfil e logout com revogação de sessão;
+- perfis `SOLICITANTE` e `GESTOR`, com provisionamento administrativo de gestor;
+- consulta pública de categorias;
+- criação e consulta de ocorrências próprias;
+- consulta de detalhes e histórico com regras de acesso;
+- fila de triagem e consulta de atendimentos do gestor;
+- assunção, cancelamento durante triagem e atendimento administrativo;
+- transferência de responsável, prioridade, transições de status, solução e observação;
+- controle otimista de concorrência por `version`;
+- comentários e avaliações;
+- consultas administrativas gerais, finalizadas e recentes;
+- filtros e paginação nas listagens aplicáveis;
+- indicadores do dashboard;
+- eventos de histórico e snapshots de auditoria;
+- Docker, PostgreSQL, Prisma e migrations versionadas.
+
+### Próximas etapas / pontos a concluir
+
+1. Criar testes de integração com um PostgreSQL de teste separado, sem utilizar o banco de desenvolvimento.
+2. Validar transações e rollback reais: alteração da ocorrência e criação do evento devem ser confirmadas ou revertidas juntas.
+3. Testar concorrência real no PostgreSQL para assunção, atualização de atendimento e avaliação duplicada.
+4. Ampliar testes e2e para cadastro/login, Guards, permissões, comentários, avaliações, listagens e dashboard.
+5. Rever a estratégia de busca/paginação para mover a busca textual ao PostgreSQL quando o volume de dados justificar, evitando carregar todo o conjunto filtrado na memória.
+6. Implementar o fluxo de anexos/arquivos se o contrato do frontend exigir upload separado; atualmente a imagem é recebida como `photoDataUrl` na criação da ocorrência.
+7. Consolidar Swagger/OpenAPI e o contrato final com as equipes Web e Mobile.
+8. Revisar o formato padronizado de erros, logs, lint e segurança antes da entrega.
+9. Atualizar este README sempre que rotas, DTOs, regras ou migrations forem alteradas.
+
+## Regras para integração com Web/Mobile
+
+- O frontend não escolhe `createdById`, `authorId` ou perfil privilegiado.
+- O backend identifica o usuário pela sessão JWT ativa.
 - O cadastro público sempre cria `SOLICITANTE`.
-- O solicitante só pode acessar suas próprias ocorrências.
-- O gestor só pode executar operações administrativas permitidas pelo estado da ocorrência e pelas regras de atribuição.
-- Ocorrência e evento histórico correspondente devem ser gravados na mesma transação quando a operação exigir auditoria.
-- `version` deve ser incrementada em cada alteração efetiva para permitir controle otimista de concorrência.
+- `GET /categories` é público; as operações de criação continuam protegidas.
+- O solicitante só pode consultar, comentar e avaliar as próprias ocorrências, respeitando o status.
+- Qualquer gestor pode cancelar uma ocorrência pendente sem responsável durante a triagem.
+- Apenas o gestor responsável atual pode modificar o atendimento; após transferência, o gestor anterior perde essa permissão.
+- Ocorrências finalizadas não podem receber novas alterações de atendimento nem comentários; o solicitante proprietário ainda pode avaliá-las uma única vez.
+- Operações que alteram uma ocorrência e seu histórico correspondente devem ocorrer na mesma transação.
+- O cliente deve enviar a versão atual da ocorrência em `PATCH /attendance`; conflitos retornam `409`.
 - `finishedAt` é preenchido quando a ocorrência passa para `concluido` ou `cancelado`.
-- Apenas o gestor atualmente responsável pode modificar o atendimento; durante a triagem, qualquer gestor pode cancelar uma ocorrência pendente sem responsável.
 - Datas são retornadas em formato ISO 8601.
-- Os IDs de ocorrência são numéricos; o código de exibição `OCC-{id}` é uma representação para interface, não outro identificador do banco.
+- IDs de ocorrência são numéricos; `OCC-{id}` é um código de exibição/pesquisa, não uma chave diferente no banco.
+- Os valores de categoria, prioridade e status devem respeitar os valores documentados nesta API.
 
 ---
 
 **Projeto:** Resolve Aí — API Backend  
 **Prefixo da API:** `/api/v1`  
 **Banco de dados:** PostgreSQL 18  
+**ORM:** Prisma 7.10.1  
 **Arquitetura:** Monólito modular NestJS
