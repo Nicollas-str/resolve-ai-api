@@ -9,6 +9,10 @@ import { OccurrencesService } from './occurrences.service.js';
 import { ReviewOccurrencesQueryDto } from './dto/review-occurrences-query.dto.js';
 import { MyAttendancesQueryDto } from './dto/my-attendances-query.dto.js';
 
+import { AdminOccurrencesQueryDto } from './dto/admin-occurrences-query.dto.js';
+import { FinishedOccurrencesQueryDto } from './dto/finished-occurrences-query.dto.js';
+import { RecentOccurrencesQueryDto } from './dto/recent-occurrences-query.dto.js';
+
 @Controller('admin/occurrences')
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles('GESTOR')
@@ -26,5 +30,20 @@ export class AdminOccurrencesController {
     @Req() request: RequestWithUser,
   ) {
     return this.occurrencesService.findMyAttendances(request.user.id, filters);
+  }
+
+  @Get()
+  findAll(@Query() filters: AdminOccurrencesQueryDto) {
+    return this.occurrencesService.findAllAdmin(filters);
+  }
+
+  @Get('finished')
+  findFinished(@Query() filters: FinishedOccurrencesQueryDto) {
+    return this.occurrencesService.findFinished(filters);
+  }
+
+  @Get('recent')
+  findRecent(@Query() filters: RecentOccurrencesQueryDto) {
+    return this.occurrencesService.findRecent(filters);
   }
 }

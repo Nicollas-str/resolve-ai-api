@@ -1,13 +1,10 @@
-import { Transform, Type } from 'class-transformer';
-import { IsIn, IsOptional, IsString, MaxLength } from 'class-validator';
+import { IsIn, IsInt, IsOptional, Min } from 'class-validator';
+import { Type } from 'class-transformer';
 
-export class ListOccurrencesQueryDto {
-  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
-  @IsOptional()
-  @IsString()
-  @MaxLength(200)
-  search?: string;
+import { PaginationQueryDto } from './pagination-query.dto.js';
+import { CATEGORY_VALUES } from '../../categories/constants/categories.constants.js';
 
+export class ListOccurrencesQueryDto extends PaginationQueryDto {
   @IsOptional()
   @IsIn([
     'analise_pendente',
@@ -22,8 +19,13 @@ export class ListOccurrencesQueryDto {
   @IsIn(['baixa', 'media', 'alta', 'critica'])
   priority?: string;
 
+  @IsOptional()
+  @IsIn([...CATEGORY_VALUES])
+  category?: string;
+
   @Type(() => Number)
   @IsOptional()
-  @IsIn([7, 30, 90])
+  @IsInt()
+  @Min(1)
   period?: number;
 }

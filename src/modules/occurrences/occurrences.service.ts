@@ -28,6 +28,22 @@ import { getCategoryLabel } from '../categories/constants/categories.constants.j
 import { CancelOccurrenceDto } from './dto/cancel-occurrence.dto.js';
 import { UpdateOccurrenceAttendanceDto } from './dto/update-occurrence-attendance.dto.js';
 
+import { AdminOccurrencesQueryDto } from './dto/admin-occurrences-query.dto.js';
+import { FinishedOccurrencesQueryDto } from './dto/finished-occurrences-query.dto.js';
+import { RecentOccurrencesQueryDto } from './dto/recent-occurrences-query.dto.js';
+
+type SearchableOccurrence = {
+  id: number;
+  title: string;
+  description: string;
+  category: string;
+  location: string;
+  responsable?: {
+    id: number;
+    name: string;
+  } | null;
+};
+
 @Injectable()
 export class OccurrencesService {
   constructor(private readonly prisma: PrismaService) {}
@@ -74,37 +90,35 @@ export class OccurrencesService {
   async findMine(userId: number, filters: ListOccurrencesQueryDto) {
     const now = new Date();
 
-    const where = {
-      createdById: userId,
-
-      ...(filters.status ? { status: filters.status as OccurrenceStatus } : {}),
-
-      ...(filters.priority ? { priority: filters.priority as Priority } : {}),
-
-      ...(filters.period
-        ? {
-            createdAt: {
-              gte: new Date(
-                now.getTime() - filters.period * 24 * 60 * 60 * 1000,
-              ),
-              lte: now,
-            },
-          }
-        : {}),
-    };
-
     const occurrences = await this.prisma.occurrence.findMany({
-      where,
-      orderBy: {
-        createdAt: 'desc',
+      where: {
+        createdById: userId,
+
+        ...(filters.status
+          ? { status: filters.status as OccurrenceStatus }
+          : {}),
+
+        ...(filters.priority ? { priority: filters.priority as Priority } : {}),
+
+        ...(filters.category ? { category: filters.category } : {}),
+
+        ...(filters.period
+          ? {
+              createdAt: {
+                gte: new Date(
+                  now.getTime() - filters.period * 24 * 60 * 60 * 1000,
+                ),
+                lte: now,
+              },
+            }
+          : {}),
       },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     });
 
-    if (!filters.search) {
-      return occurrences;
-    }
+    const filtered = this.searchOccurrences(occurrences, filters.search);
 
-    return this.filterBySearch(occurrences, filters.search);
+    return this.paginate(filtered, filters.page, filters.pageSize);
   }
 
   async findOne(id: number, user: AuthenticatedUser) {
@@ -162,15 +176,10 @@ export class OccurrencesService {
     }
   }
 
-  private filterBySearch<
-    T extends {
-      id: number;
-      title: string;
-      description: string;
-      category: string;
-      location: string;
-    },
-  >(occurrences: T[], search: string): T[] {
+  private filterBySearch<T extends SearchableOccurrence>(
+    occurrences: T[],
+    search: string,
+  ): T[] {
     const parsed = this.parseSearch(search);
 
     return occurrences.filter((occurrence) => {
@@ -189,6 +198,12 @@ export class OccurrencesService {
         occurrence.category,
         getCategoryLabel(occurrence.category),
         occurrence.location,
+        ...(occurrence.responsable
+          ? [
+              occurrence.responsable.name,
+              `responsavel ${occurrence.responsable.id}`,
+            ]
+          : []),
       ];
 
       return searchableFields.some((field) =>
@@ -256,6 +271,7 @@ export class OccurrencesService {
       },
     };
   }
+
   async findReviewQueue(filters: ReviewOccurrencesQueryDto) {
     const now = new Date();
 
@@ -265,6 +281,8 @@ export class OccurrencesService {
         responsableId: null,
 
         ...(filters.priority ? { priority: filters.priority as Priority } : {}),
+
+        ...(filters.category ? { category: filters.category } : {}),
 
         ...(filters.period
           ? {
@@ -280,11 +298,9 @@ export class OccurrencesService {
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     });
 
-    if (!filters.search) {
-      return occurrences;
-    }
+    const filtered = this.searchOccurrences(occurrences, filters.search);
 
-    return this.filterBySearch(occurrences, filters.search);
+    return this.paginate(filtered, filters.page, filters.pageSize);
   }
 
   async findMyAttendances(userId: number, filters: MyAttendancesQueryDto) {
@@ -303,6 +319,8 @@ export class OccurrencesService {
 
         ...(filters.priority ? { priority: filters.priority as Priority } : {}),
 
+        ...(filters.category ? { category: filters.category } : {}),
+
         ...(filters.period
           ? {
               createdAt: {
@@ -317,12 +335,85 @@ export class OccurrencesService {
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     });
 
-    if (!filters.search) {
-      return occurrences;
-    }
+    const filtered = this.searchOccurrences(occurrences, filters.search);
 
-    return this.filterBySearch(occurrences, filters.search);
+    return this.paginate(filtered, filters.page, filters.pageSize);
   }
+
+  async findAllAdmin(filters: AdminOccurrencesQueryDto) {
+    const now = new Date();
+
+    const occurrences = await this.prisma.occurrence.findMany({
+      where: {
+        ...(filters.status
+          ? { status: filters.status as OccurrenceStatus }
+          : {}),
+
+        ...(filters.priority ? { priority: filters.priority as Priority } : {}),
+
+        ...(filters.category ? { category: filters.category } : {}),
+
+        ...(filters.period
+          ? {
+              createdAt: {
+                gte: new Date(
+                  now.getTime() - filters.period * 24 * 60 * 60 * 1000,
+                ),
+                lte: now,
+              },
+            }
+          : {}),
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    });
+
+    const filtered = this.searchOccurrences(occurrences, filters.search);
+
+    return this.paginate(filtered, filters.page, filters.pageSize);
+  }
+
+  async findFinished(filters: FinishedOccurrencesQueryDto) {
+    const now = new Date();
+
+    const occurrences = await this.prisma.occurrence.findMany({
+      where: {
+        status: filters.status
+          ? (filters.status as OccurrenceStatus)
+          : {
+              in: FINAL_STATUSES,
+            },
+
+        ...(filters.priority ? { priority: filters.priority as Priority } : {}),
+
+        ...(filters.category ? { category: filters.category } : {}),
+
+        ...(filters.period
+          ? {
+              finishedAt: {
+                gte: new Date(
+                  now.getTime() - filters.period * 24 * 60 * 60 * 1000,
+                ),
+                lte: now,
+              },
+            }
+          : {}),
+      },
+      include: {
+        responsable: {
+          select: {
+            id: true,
+            name: true,
+          },
+        },
+      },
+      orderBy: [{ finishedAt: 'desc' }, { id: 'desc' }],
+    });
+
+    const filtered = this.searchOccurrences(occurrences, filters.search);
+
+    return this.paginate(filtered, filters.page, filters.pageSize);
+  }
+
   async assume(id: number, dto: AssumeOccurrenceDto, user: AuthenticatedUser) {
     this.validateId(id);
 
@@ -782,6 +873,38 @@ export class OccurrencesService {
         changed: true,
         history: events.map((event) => this.serializeHistoryEvent(event)),
       };
+    });
+  }
+
+  private paginate<T>(items: T[], page: number, pageSize: number) {
+    const total = items.length;
+
+    const startIndex = (page - 1) * pageSize;
+
+    return {
+      items: items.slice(startIndex, startIndex + pageSize),
+      page,
+      pageSize,
+      total,
+      totalPages: Math.max(1, Math.ceil(total / pageSize)),
+    };
+  }
+
+  private searchOccurrences<T extends SearchableOccurrence>(
+    occurrences: T[],
+    search?: string,
+  ): T[] {
+    if (!search) {
+      return occurrences;
+    }
+
+    return this.filterBySearch(occurrences, search);
+  }
+
+  async findRecent(filters: RecentOccurrencesQueryDto) {
+    return this.prisma.occurrence.findMany({
+      take: filters.limit,
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     });
   }
 }
