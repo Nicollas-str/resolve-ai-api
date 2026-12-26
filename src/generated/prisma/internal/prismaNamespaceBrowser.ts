@@ -108,6 +108,7 @@ export const OccurrenceScalarFieldEnum = {
   createdById: 'createdById',
   responsableId: 'responsableId',
   solutionApplied: 'solutionApplied',
+  observation: 'observation',
   evaluated: 'evaluated',
   rating: 'rating',
   evaluationComment: 'evaluationComment',

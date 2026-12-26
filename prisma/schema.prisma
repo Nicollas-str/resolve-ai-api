@@ -44,6 +44,7 @@ enum HistoryEventType {
   solution_updated
   comment_added
   evaluated
+  observation_updated
 }
 
 // =====================================
@@ -111,6 +112,7 @@ model Occurrence {
   responsableId Int?
 
   solutionApplied String? @db.VarChar(5000)
+  observation String? @db.VarChar(1000)
 
   evaluated         Boolean @default(false)
   rating            Int?    @db.SmallInt

@@ -46,7 +46,8 @@ export const HistoryEventType = {
   assignee_changed: 'assignee_changed',
   solution_updated: 'solution_updated',
   comment_added: 'comment_added',
-  evaluated: 'evaluated'
+  evaluated: 'evaluated',
+  observation_updated: 'observation_updated'
 } as const
 
 export type HistoryEventType = (typeof HistoryEventType)[keyof typeof HistoryEventType]

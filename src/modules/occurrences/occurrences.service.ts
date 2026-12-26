@@ -688,6 +688,13 @@ export class OccurrencesService {
         dto.solutionApplied !== undefined &&
         dto.solutionApplied !== current.solutionApplied;
 
+      const observationValue =
+        dto.observation === undefined ? undefined : dto.observation || null;
+
+      const observationChanged =
+        dto.observation !== undefined &&
+        observationValue !== current.observation;
+
       // Verifica se haverá transferência de responsável.
       const responsibleChanged =
         dto.responsable !== undefined &&
@@ -717,6 +724,7 @@ export class OccurrencesService {
       const changed =
         priorityChanged ||
         solutionChanged ||
+        observationChanged ||
         responsibleChanged ||
         statusChanged;
 
@@ -736,6 +744,7 @@ export class OccurrencesService {
         responsableId?: number;
         status?: OccurrenceStatus;
         finishedAt?: Date;
+        observation?: string | null;
       } = {
         version: { increment: 1 },
       };
@@ -746,6 +755,10 @@ export class OccurrencesService {
 
       if (solutionChanged) {
         updateData.solutionApplied = dto.solutionApplied!;
+      }
+
+      if (observationChanged) {
+        updateData.observation = observationValue;
       }
 
       if (responsibleChanged && newResponsible) {
@@ -828,15 +841,18 @@ export class OccurrencesService {
         events.push(event);
       }
 
-      if (solutionChanged) {
+      if (observationChanged) {
         const event = await tx.historyEvent.create({
           data: {
             ...eventAuthor,
-            type: HistoryEventType.solution_updated,
-            description: 'Solução aplicada atualizada',
+            type: HistoryEventType.observation_updated,
+            description:
+              observationValue === null
+                ? 'Observação do atendimento removida'
+                : 'Observação do atendimento atualizada',
             metadata: {
-              previousSolution: current.solutionApplied,
-              newSolution: dto.solutionApplied!,
+              previousObservation: current.observation,
+              newObservation: observationValue,
             },
           },
         });

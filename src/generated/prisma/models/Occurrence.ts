@@ -54,6 +54,7 @@ export type OccurrenceMinAggregateOutputType = {
   createdById: number | null
   responsableId: number | null
   solutionApplied: string | null
+  observation: string | null
   evaluated: boolean | null
   rating: number | null
   evaluationComment: string | null
@@ -75,6 +76,7 @@ export type OccurrenceMaxAggregateOutputType = {
   createdById: number | null
   responsableId: number | null
   solutionApplied: string | null
+  observation: string | null
   evaluated: boolean | null
   rating: number | null
   evaluationComment: string | null
@@ -96,6 +98,7 @@ export type OccurrenceCountAggregateOutputType = {
   createdById: number
   responsableId: number
   solutionApplied: number
+  observation: number
   evaluated: number
   rating: number
   evaluationComment: number
@@ -135,6 +138,7 @@ export type OccurrenceMinAggregateInputType = {
   createdById?: true
   responsableId?: true
   solutionApplied?: true
+  observation?: true
   evaluated?: true
   rating?: true
   evaluationComment?: true
@@ -156,6 +160,7 @@ export type OccurrenceMaxAggregateInputType = {
   createdById?: true
   responsableId?: true
   solutionApplied?: true
+  observation?: true
   evaluated?: true
   rating?: true
   evaluationComment?: true
@@ -177,6 +182,7 @@ export type OccurrenceCountAggregateInputType = {
   createdById?: true
   responsableId?: true
   solutionApplied?: true
+  observation?: true
   evaluated?: true
   rating?: true
   evaluationComment?: true
@@ -285,6 +291,7 @@ export type OccurrenceGroupByOutputType = {
   createdById: number
   responsableId: number | null
   solutionApplied: string | null
+  observation: string | null
   evaluated: boolean
   rating: number | null
   evaluationComment: string | null
@@ -329,6 +336,7 @@ export type OccurrenceWhereInput = {
   createdById?: Prisma.IntFilter<"Occurrence"> | number
   responsableId?: Prisma.IntNullableFilter<"Occurrence"> | number | null
   solutionApplied?: Prisma.StringNullableFilter<"Occurrence"> | string | null
+  observation?: Prisma.StringNullableFilter<"Occurrence"> | string | null
   evaluated?: Prisma.BoolFilter<"Occurrence"> | boolean
   rating?: Prisma.IntNullableFilter<"Occurrence"> | number | null
   evaluationComment?: Prisma.StringNullableFilter<"Occurrence"> | string | null
@@ -353,6 +361,7 @@ export type OccurrenceOrderByWithRelationInput = {
   createdById?: Prisma.SortOrder
   responsableId?: Prisma.SortOrderInput | Prisma.SortOrder
   solutionApplied?: Prisma.SortOrderInput | Prisma.SortOrder
+  observation?: Prisma.SortOrderInput | Prisma.SortOrder
   evaluated?: Prisma.SortOrder
   rating?: Prisma.SortOrderInput | Prisma.SortOrder
   evaluationComment?: Prisma.SortOrderInput | Prisma.SortOrder
@@ -380,6 +389,7 @@ export type OccurrenceWhereUniqueInput = Prisma.AtLeast<{
   createdById?: Prisma.IntFilter<"Occurrence"> | number
   responsableId?: Prisma.IntNullableFilter<"Occurrence"> | number | null
   solutionApplied?: Prisma.StringNullableFilter<"Occurrence"> | string | null
+  observation?: Prisma.StringNullableFilter<"Occurrence"> | string | null
   evaluated?: Prisma.BoolFilter<"Occurrence"> | boolean
   rating?: Prisma.IntNullableFilter<"Occurrence"> | number | null
   evaluationComment?: Prisma.StringNullableFilter<"Occurrence"> | string | null
@@ -404,6 +414,7 @@ export type OccurrenceOrderByWithAggregationInput = {
   createdById?: Prisma.SortOrder
   responsableId?: Prisma.SortOrderInput | Prisma.SortOrder
   solutionApplied?: Prisma.SortOrderInput | Prisma.SortOrder
+  observation?: Prisma.SortOrderInput | Prisma.SortOrder
   evaluated?: Prisma.SortOrder
   rating?: Prisma.SortOrderInput | Prisma.SortOrder
   evaluationComment?: Prisma.SortOrderInput | Prisma.SortOrder
@@ -433,6 +444,7 @@ export type OccurrenceScalarWhereWithAggregatesInput = {
   createdById?: Prisma.IntWithAggregatesFilter<"Occurrence"> | number
   responsableId?: Prisma.IntNullableWithAggregatesFilter<"Occurrence"> | number | null
   solutionApplied?: Prisma.StringNullableWithAggregatesFilter<"Occurrence"> | string | null
+  observation?: Prisma.StringNullableWithAggregatesFilter<"Occurrence"> | string | null
   evaluated?: Prisma.BoolWithAggregatesFilter<"Occurrence"> | boolean
   rating?: Prisma.IntNullableWithAggregatesFilter<"Occurrence"> | number | null
   evaluationComment?: Prisma.StringNullableWithAggregatesFilter<"Occurrence"> | string | null
@@ -451,6 +463,7 @@ export type OccurrenceCreateInput = {
   priority?: $Enums.Priority | null
   status?: $Enums.OccurrenceStatus
   solutionApplied?: string | null
+  observation?: string | null
   evaluated?: boolean
   rating?: number | null
   evaluationComment?: string | null
@@ -475,6 +488,7 @@ export type OccurrenceUncheckedCreateInput = {
   createdById: number
   responsableId?: number | null
   solutionApplied?: string | null
+  observation?: string | null
   evaluated?: boolean
   rating?: number | null
   evaluationComment?: string | null
@@ -494,6 +508,7 @@ export type OccurrenceUpdateInput = {
   priority?: Prisma.NullableEnumPriorityFieldUpdateOperationsInput | $Enums.Priority | null
   status?: Prisma.EnumOccurrenceStatusFieldUpdateOperationsInput | $Enums.OccurrenceStatus
   solutionApplied?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  observation?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   evaluated?: Prisma.BoolFieldUpdateOperationsInput | boolean
   rating?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   evaluationComment?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -518,6 +533,7 @@ export type OccurrenceUncheckedUpdateInput = {
   createdById?: Prisma.IntFieldUpdateOperationsInput | number
   responsableId?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   solutionApplied?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  observation?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   evaluated?: Prisma.BoolFieldUpdateOperationsInput | boolean
   rating?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   evaluationComment?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -540,6 +556,7 @@ export type OccurrenceCreateManyInput = {
   createdById: number
   responsableId?: number | null
   solutionApplied?: string | null
+  observation?: string | null
   evaluated?: boolean
   rating?: number | null
   evaluationComment?: string | null
@@ -558,6 +575,7 @@ export type OccurrenceUpdateManyMutationInput = {
   priority?: Prisma.NullableEnumPriorityFieldUpdateOperationsInput | $Enums.Priority | null
   status?: Prisma.EnumOccurrenceStatusFieldUpdateOperationsInput | $Enums.OccurrenceStatus
   solutionApplied?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  observation?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   evaluated?: Prisma.BoolFieldUpdateOperationsInput | boolean
   rating?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   evaluationComment?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -579,6 +597,7 @@ export type OccurrenceUncheckedUpdateManyInput = {
   createdById?: Prisma.IntFieldUpdateOperationsInput | number
   responsableId?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   solutionApplied?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  observation?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   evaluated?: Prisma.BoolFieldUpdateOperationsInput | boolean
   rating?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   evaluationComment?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -610,6 +629,7 @@ export type OccurrenceCountOrderByAggregateInput = {
   createdById?: Prisma.SortOrder
   responsableId?: Prisma.SortOrder
   solutionApplied?: Prisma.SortOrder
+  observation?: Prisma.SortOrder
   evaluated?: Prisma.SortOrder
   rating?: Prisma.SortOrder
   evaluationComment?: Prisma.SortOrder
@@ -639,6 +659,7 @@ export type OccurrenceMaxOrderByAggregateInput = {
   createdById?: Prisma.SortOrder
   responsableId?: Prisma.SortOrder
   solutionApplied?: Prisma.SortOrder
+  observation?: Prisma.SortOrder
   evaluated?: Prisma.SortOrder
   rating?: Prisma.SortOrder
   evaluationComment?: Prisma.SortOrder
@@ -660,6 +681,7 @@ export type OccurrenceMinOrderByAggregateInput = {
   createdById?: Prisma.SortOrder
   responsableId?: Prisma.SortOrder
   solutionApplied?: Prisma.SortOrder
+  observation?: Prisma.SortOrder
   evaluated?: Prisma.SortOrder
   rating?: Prisma.SortOrder
   evaluationComment?: Prisma.SortOrder
@@ -813,6 +835,7 @@ export type OccurrenceCreateWithoutCreatedByInput = {
   priority?: $Enums.Priority | null
   status?: $Enums.OccurrenceStatus
   solutionApplied?: string | null
+  observation?: string | null
   evaluated?: boolean
   rating?: number | null
   evaluationComment?: string | null
@@ -835,6 +858,7 @@ export type OccurrenceUncheckedCreateWithoutCreatedByInput = {
   status?: $Enums.OccurrenceStatus
   responsableId?: number | null
   solutionApplied?: string | null
+  observation?: string | null
   evaluated?: boolean
   rating?: number | null
   evaluationComment?: string | null
@@ -864,6 +888,7 @@ export type OccurrenceCreateWithoutResponsableInput = {
   priority?: $Enums.Priority | null
   status?: $Enums.OccurrenceStatus
   solutionApplied?: string | null
+  observation?: string | null
   evaluated?: boolean
   rating?: number | null
   evaluationComment?: string | null
@@ -886,6 +911,7 @@ export type OccurrenceUncheckedCreateWithoutResponsableInput = {
   status?: $Enums.OccurrenceStatus
   createdById: number
   solutionApplied?: string | null
+  observation?: string | null
   evaluated?: boolean
   rating?: number | null
   evaluationComment?: string | null
@@ -937,6 +963,7 @@ export type OccurrenceScalarWhereInput = {
   createdById?: Prisma.IntFilter<"Occurrence"> | number
   responsableId?: Prisma.IntNullableFilter<"Occurrence"> | number | null
   solutionApplied?: Prisma.StringNullableFilter<"Occurrence"> | string | null
+  observation?: Prisma.StringNullableFilter<"Occurrence"> | string | null
   evaluated?: Prisma.BoolFilter<"Occurrence"> | boolean
   rating?: Prisma.IntNullableFilter<"Occurrence"> | number | null
   evaluationComment?: Prisma.StringNullableFilter<"Occurrence"> | string | null
@@ -971,6 +998,7 @@ export type OccurrenceCreateWithoutHistoryInput = {
   priority?: $Enums.Priority | null
   status?: $Enums.OccurrenceStatus
   solutionApplied?: string | null
+  observation?: string | null
   evaluated?: boolean
   rating?: number | null
   evaluationComment?: string | null
@@ -994,6 +1022,7 @@ export type OccurrenceUncheckedCreateWithoutHistoryInput = {
   createdById: number
   responsableId?: number | null
   solutionApplied?: string | null
+  observation?: string | null
   evaluated?: boolean
   rating?: number | null
   evaluationComment?: string | null
@@ -1028,6 +1057,7 @@ export type OccurrenceUpdateWithoutHistoryInput = {
   priority?: Prisma.NullableEnumPriorityFieldUpdateOperationsInput | $Enums.Priority | null
   status?: Prisma.EnumOccurrenceStatusFieldUpdateOperationsInput | $Enums.OccurrenceStatus
   solutionApplied?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  observation?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   evaluated?: Prisma.BoolFieldUpdateOperationsInput | boolean
   rating?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   evaluationComment?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -1051,6 +1081,7 @@ export type OccurrenceUncheckedUpdateWithoutHistoryInput = {
   createdById?: Prisma.IntFieldUpdateOperationsInput | number
   responsableId?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   solutionApplied?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  observation?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   evaluated?: Prisma.BoolFieldUpdateOperationsInput | boolean
   rating?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   evaluationComment?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -1071,6 +1102,7 @@ export type OccurrenceCreateManyCreatedByInput = {
   status?: $Enums.OccurrenceStatus
   responsableId?: number | null
   solutionApplied?: string | null
+  observation?: string | null
   evaluated?: boolean
   rating?: number | null
   evaluationComment?: string | null
@@ -1091,6 +1123,7 @@ export type OccurrenceCreateManyResponsableInput = {
   status?: $Enums.OccurrenceStatus
   createdById: number
   solutionApplied?: string | null
+  observation?: string | null
   evaluated?: boolean
   rating?: number | null
   evaluationComment?: string | null
@@ -1109,6 +1142,7 @@ export type OccurrenceUpdateWithoutCreatedByInput = {
   priority?: Prisma.NullableEnumPriorityFieldUpdateOperationsInput | $Enums.Priority | null
   status?: Prisma.EnumOccurrenceStatusFieldUpdateOperationsInput | $Enums.OccurrenceStatus
   solutionApplied?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  observation?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   evaluated?: Prisma.BoolFieldUpdateOperationsInput | boolean
   rating?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   evaluationComment?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -1131,6 +1165,7 @@ export type OccurrenceUncheckedUpdateWithoutCreatedByInput = {
   status?: Prisma.EnumOccurrenceStatusFieldUpdateOperationsInput | $Enums.OccurrenceStatus
   responsableId?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   solutionApplied?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  observation?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   evaluated?: Prisma.BoolFieldUpdateOperationsInput | boolean
   rating?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   evaluationComment?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -1152,6 +1187,7 @@ export type OccurrenceUncheckedUpdateManyWithoutCreatedByInput = {
   status?: Prisma.EnumOccurrenceStatusFieldUpdateOperationsInput | $Enums.OccurrenceStatus
   responsableId?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   solutionApplied?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  observation?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   evaluated?: Prisma.BoolFieldUpdateOperationsInput | boolean
   rating?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   evaluationComment?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -1170,6 +1206,7 @@ export type OccurrenceUpdateWithoutResponsableInput = {
   priority?: Prisma.NullableEnumPriorityFieldUpdateOperationsInput | $Enums.Priority | null
   status?: Prisma.EnumOccurrenceStatusFieldUpdateOperationsInput | $Enums.OccurrenceStatus
   solutionApplied?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  observation?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   evaluated?: Prisma.BoolFieldUpdateOperationsInput | boolean
   rating?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   evaluationComment?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -1192,6 +1229,7 @@ export type OccurrenceUncheckedUpdateWithoutResponsableInput = {
   status?: Prisma.EnumOccurrenceStatusFieldUpdateOperationsInput | $Enums.OccurrenceStatus
   createdById?: Prisma.IntFieldUpdateOperationsInput | number
   solutionApplied?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  observation?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   evaluated?: Prisma.BoolFieldUpdateOperationsInput | boolean
   rating?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   evaluationComment?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -1213,6 +1251,7 @@ export type OccurrenceUncheckedUpdateManyWithoutResponsableInput = {
   status?: Prisma.EnumOccurrenceStatusFieldUpdateOperationsInput | $Enums.OccurrenceStatus
   createdById?: Prisma.IntFieldUpdateOperationsInput | number
   solutionApplied?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  observation?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   evaluated?: Prisma.BoolFieldUpdateOperationsInput | boolean
   rating?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
   evaluationComment?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -1265,6 +1304,7 @@ export type OccurrenceSelect<ExtArgs extends runtime.Types.Extensions.InternalAr
   createdById?: boolean
   responsableId?: boolean
   solutionApplied?: boolean
+  observation?: boolean
   evaluated?: boolean
   rating?: boolean
   evaluationComment?: boolean
@@ -1290,6 +1330,7 @@ export type OccurrenceSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Ex
   createdById?: boolean
   responsableId?: boolean
   solutionApplied?: boolean
+  observation?: boolean
   evaluated?: boolean
   rating?: boolean
   evaluationComment?: boolean
@@ -1313,6 +1354,7 @@ export type OccurrenceSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Ex
   createdById?: boolean
   responsableId?: boolean
   solutionApplied?: boolean
+  observation?: boolean
   evaluated?: boolean
   rating?: boolean
   evaluationComment?: boolean
@@ -1336,6 +1378,7 @@ export type OccurrenceSelectScalar = {
   createdById?: boolean
   responsableId?: boolean
   solutionApplied?: boolean
+  observation?: boolean
   evaluated?: boolean
   rating?: boolean
   evaluationComment?: boolean
@@ -1345,7 +1388,7 @@ export type OccurrenceSelectScalar = {
   updatedAt?: boolean
 }
 
-export type OccurrenceOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "title" | "description" | "category" | "location" | "photoDataUrl" | "priority" | "status" | "createdById" | "responsableId" | "solutionApplied" | "evaluated" | "rating" | "evaluationComment" | "version" | "finishedAt" | "createdAt" | "updatedAt", ExtArgs["result"]["occurrence"]>
+export type OccurrenceOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "title" | "description" | "category" | "location" | "photoDataUrl" | "priority" | "status" | "createdById" | "responsableId" | "solutionApplied" | "observation" | "evaluated" | "rating" | "evaluationComment" | "version" | "finishedAt" | "createdAt" | "updatedAt", ExtArgs["result"]["occurrence"]>
 export type OccurrenceInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   createdBy?: boolean | Prisma.UserDefaultArgs<ExtArgs>
   responsable?: boolean | Prisma.Occurrence$responsableArgs<ExtArgs>
@@ -1380,6 +1423,7 @@ export type $OccurrencePayload<ExtArgs extends runtime.Types.Extensions.Internal
     createdById: number
     responsableId: number | null
     solutionApplied: string | null
+    observation: string | null
     evaluated: boolean
     rating: number | null
     evaluationComment: string | null
@@ -1824,6 +1868,7 @@ export interface OccurrenceFieldRefs {
   readonly createdById: Prisma.FieldRef<"Occurrence", 'Int'>
   readonly responsableId: Prisma.FieldRef<"Occurrence", 'Int'>
   readonly solutionApplied: Prisma.FieldRef<"Occurrence", 'String'>
+  readonly observation: Prisma.FieldRef<"Occurrence", 'String'>
   readonly evaluated: Prisma.FieldRef<"Occurrence", 'Boolean'>
   readonly rating: Prisma.FieldRef<"Occurrence", 'Int'>
   readonly evaluationComment: Prisma.FieldRef<"Occurrence", 'String'>

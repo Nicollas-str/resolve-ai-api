@@ -44,4 +44,10 @@ export class UpdateOccurrenceAttendanceDto {
   @MinLength(1)
   @MaxLength(500)
   cancellationReason?: string;
+
+  @ValidateIf((_object, value) => value !== undefined)
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
+  @IsString()
+  @MaxLength(1000)
+  observation?: string;
 }
