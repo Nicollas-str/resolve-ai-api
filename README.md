@@ -27,6 +27,7 @@ O backend é responsável por autenticação, autorização, persistência, regr
 - [Execução com Docker](#execução-com-docker)
 - [Prisma e migrations](#prisma-e-migrations)
 - [Provisionamento de gestor](#provisionamento-de-gestor)
+- [Publicação](#publicação)
 - [Testes automatizados](#testes-automatizados)
 - [Estado atual e próximas etapas](#estado-atual-e-próximas-etapas)
 - [Regras para integração com Web/Mobile](#regras-para-integração-com-webmobile)
@@ -840,6 +841,7 @@ Copie `.env.example` para `.env` e ajuste os valores para o ambiente local. Não
 | `POSTGRES_PORT`       | Porta local publicada pelo Docker (padrão `5432`).             |
 | `PORT`                | Porta da API (padrão `3000`).                                  |
 | `JWT_SECRET`          | Segredo forte para assinar/verificar JWT.                      |
+| `CORS_ORIGINS`        | Endereços do site liberados, separados por vírgula.            |
 | `DATABASE_URL`        | Conexão usada pela aplicação no computador host (`localhost`). |
 | `DATABASE_URL_DOCKER` | Conexão usada pelos containers (host `db`).                    |
 
@@ -852,11 +854,14 @@ POSTGRES_DB=resolve_ai
 POSTGRES_PORT=5432
 PORT=3000
 JWT_SECRET=SUBSTITUA_POR_UM_SEGREDO_ALEATORIO_FORTE
+CORS_ORIGINS=http://localhost:5173
 DATABASE_URL=postgresql://resolve_ai:SENHA@localhost:5432/resolve_ai?schema=public
 DATABASE_URL_DOCKER=postgresql://resolve_ai:SENHA@db:5432/resolve_ai?schema=public
 ```
 
 Substitua `SENHA` pela senha definida e faça o escape de caracteres especiais no URL quando necessário. Nunca use os valores ilustrativos em produção.
+
+Em `CORS_ORIGINS`, informe os endereços sem barra no final. Se a variável estiver vazia, o navegador bloqueia o site.
 
 ### Executar localmente
 
@@ -955,6 +960,31 @@ GESTOR_EMAIL="gestor@example.com" PROVISION_GESTOR_CONFIRM="YES" npm run db:prov
 ```
 
 Esse procedimento é administrativo e não deve ser exposto como rota pública.
+
+## Publicação
+
+A API é publicada no Render e o banco fica no Neon, ambos no plano gratuito. O arquivo `render.yaml` contém a configuração e não guarda senhas.
+
+| Variável       | Origem                                                       |
+| -------------- | ------------------------------------------------------------ |
+| `DATABASE_URL` | Informada na criação, com o endereço do banco no Neon.       |
+| `JWT_SECRET`   | Gerada pelo Render.                                          |
+| `CORS_ORIGINS` | Definida em `render.yaml`, com o endereço do site publicado. |
+| `NODE_VERSION` | Definida em `render.yaml`, com a mesma versão do CI.         |
+
+Para publicar pela primeira vez:
+
+1. No Neon, crie um projeto na região AWS US East 1 (N. Virginia), a mesma da API.
+2. Em **Connect**, desative **Connection pooling** e copie o endereço de conexão.
+3. No Render, selecione **New > Blueprint** e escolha o repositório.
+4. Cole o endereço do banco em `DATABASE_URL` e confirme.
+5. No site, informe o endereço gerado pelo Render em `.env.production` e em `connect-src` no `vercel.json`.
+
+A cada atualização da branch `main`, o Render gera uma nova versão e aplica as migrations pendentes. Se uma etapa falhar, a versão anterior continua no ar.
+
+No plano gratuito, a API para após 15 minutos sem uso, e o primeiro acesso seguinte leva cerca de um minuto.
+
+Para liberar o primeiro gestor, crie a conta pelo site e siga [Provisionamento de gestor](#provisionamento-de-gestor) com a `DATABASE_URL` do Neon.
 
 ## Testes automatizados
 

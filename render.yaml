@@ -1,0 +1,20 @@
+# Publicação no Render (plano gratuito). Não coloque senhas neste arquivo.
+services:
+  - type: web
+    name: resolve-ai-api
+    runtime: node
+    plan: free
+    region: virginia
+    branch: main
+    buildCommand: npm ci --include=dev && npm run db:generate && npm run build && npm run db:migrate:deploy
+    startCommand: npm run start:prod
+    healthCheckPath: /api/v1/
+    envVars:
+      - key: NODE_VERSION
+        value: '24'
+      - key: CORS_ORIGINS
+        value: https://resolve-ai-desktop-web.vercel.app
+      - key: JWT_SECRET
+        generateValue: true
+      - key: DATABASE_URL
+        sync: false

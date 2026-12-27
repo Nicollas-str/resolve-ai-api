@@ -87,6 +87,7 @@ services:
       PORT: 3000
       DATABASE_URL: ${DATABASE_URL_DOCKER:?Defina DATABASE_URL_DOCKER}
       JWT_SECRET: ${JWT_SECRET:?Defina JWT_SECRET}
+      CORS_ORIGINS: ${CORS_ORIGINS:-}
 
     depends_on:
       db:
