@@ -1,0 +1,132 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+      - master
+
+  pull_request:
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Testes, build e Docker
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    env:
+      POSTGRES_USER: resolve_ai
+      POSTGRES_PASSWORD: ci_only_password_123456
+      POSTGRES_DB: resolve_ai_ci
+      POSTGRES_PORT: 5432
+
+      PORT: 3000
+
+      DATABASE_URL: postgresql://resolve_ai:ci_only_password_123456@localhost:5432/resolve_ai_ci?schema=public
+
+      DATABASE_URL_DOCKER: postgresql://resolve_ai:ci_only_password_123456@db:5432/resolve_ai_ci?schema=public
+
+      JWT_SECRET: ci_only_jwt_secret_not_for_production_123456789
+
+    steps:
+      # 1. Baixar o codigo
+      - name: Checkout do codigo
+        uses: actions/checkout@v7
+
+      # 2. Configurar Node.js
+      - name: Configurar Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      # 3. Instalar dependencias
+      - name: Instalar dependencias
+        run: npm ci
+
+      # 4. Validar configuracao do Prisma
+      - name: Validar schema Prisma
+        run: npm run db:validate
+
+      # 5. Gerar Prisma Client
+      - name: Gerar Prisma Client
+        run: npm run db:generate
+
+      # 6. Analisar qualidade do codigo
+      - name: Rodar lint
+        run: npm run lint
+
+      # 7. Validar Docker Compose
+      - name: Validar Docker Compose
+        run: docker compose config --quiet
+
+      # 8. Subir PostgreSQL
+      - name: Iniciar PostgreSQL
+        run: docker compose up -d db
+
+      # 9. Aguardar banco ficar disponivel
+      - name: Aguardar PostgreSQL
+        run: |
+          for attempt in $(seq 1 30); do
+            if docker compose exec -T db pg_isready \
+              -U "$POSTGRES_USER" \
+              -d "$POSTGRES_DB"; then
+              exit 0
+            fi
+
+            sleep 2
+          done
+
+          docker compose logs db
+          exit 1
+
+      # 10. Aplicar migrations
+      - name: Aplicar migrations
+        run: npm run db:migrate:deploy
+
+      # 11. Testes unitarios
+      - name: Executar testes unitarios
+        run: npm test
+
+      # 12. Testes de integracao
+      - name: Executar testes E2E
+        run: npm run test:e2e
+
+      # 13. Compilacao
+      - name: Gerar build
+        run: npm run build
+
+      # 14. Construir e iniciar a API
+      - name: Construir e iniciar containers
+        run: docker compose up --build -d api
+
+      # 15. Validar resposta HTTP da API
+      - name: Verificar disponibilidade da API
+        run: |
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent \
+              http://127.0.0.1:3000/ > /dev/null; then
+
+              echo "API iniciada com sucesso!"
+              exit 0
+            fi
+
+            sleep 2
+          done
+
+          docker compose logs api migrate db
+          exit 1
+
+      # 16. Limpar ambiente
+      - name: Encerrar containers
+        if: always()
+        run: docker compose down --volumes --remove-orphans
