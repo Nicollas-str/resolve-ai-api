@@ -652,6 +652,8 @@ Uma segunda tentativa de avaliação retorna `409 Conflict`.
 
 As rotas administrativas exigem token de `GESTOR`.
 
+As listagens paginadas abaixo incluem `createdBy`, com o `id` e o `name` de quem abriu a ocorrência, para exibição na interface.
+
 ### Fila de triagem
 
 `GET /api/v1/admin/occurrences/review`
