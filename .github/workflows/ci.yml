@@ -114,7 +114,7 @@ jobs:
         run: |
           for attempt in $(seq 1 30); do
             if curl --fail --silent \
-              http://127.0.0.1:3000/ > /dev/null; then
+              http://127.0.0.1:3000/api/v1/ > /dev/null; then
 
               echo "API iniciada com sucesso!"
               exit 0
